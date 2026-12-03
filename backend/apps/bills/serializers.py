@@ -5,8 +5,10 @@ from pathlib import Path
 from django.core.validators import FileExtensionValidator
 from rest_framework import serializers
 
+from apps.ledger.models import RentalUnit
 from apps.realms.access import RealmScopedSerializer
 
+from .allocation import DEFAULT, TARGETS, UNIT
 from .models import (
     BILL_FIELDS,
     LINE_FIELDS,
@@ -47,15 +49,32 @@ class TemplateFieldSerializer(serializers.Serializer):
     usage_only = serializers.BooleanField(default=False)
 
 
+class AllocationSerializer(serializers.Serializer):
+    """Where a section's or item's charges go; see allocation.py."""
+
+    to = serializers.ChoiceField(choices=TARGETS)
+    rental_unit = serializers.IntegerField(required=False, allow_null=True)
+
+    def validate(self, attrs):
+        if attrs["to"] != UNIT:
+            return {"to": attrs["to"]}
+        if not attrs.get("rental_unit"):
+            raise serializers.ValidationError({"rental_unit": "Pick the unit these charges go to."})
+        return attrs
+
+
 class TemplateItemSerializer(serializers.Serializer):
     label = serializers.CharField(max_length=100)
     charge_type = serializers.ChoiceField(choices=BillLine.ChargeType.choices)
+    # None follows the section.
+    allocation = AllocationSerializer(required=False, allow_null=True, default=None)
 
 
 class TemplateSectionSerializer(serializers.Serializer):
     key = serializers.RegexField(r"^[a-z][a-z0-9_]{0,49}$")
     label = serializers.CharField(max_length=100)
     destination = serializers.ChoiceField(choices=Destination.choices)
+    allocation = AllocationSerializer(default=lambda: dict(DEFAULT))
     usage_unit = serializers.CharField(max_length=20, allow_blank=True, default="")
     fields = TemplateFieldSerializer(many=True, default=list)
     items = TemplateItemSerializer(many=True, default=list)
@@ -110,7 +129,20 @@ class BillTemplateSerializer(RealmScopedSerializer):
         # Checked on its own: a partial update must still get a complete definition.
         definition = TemplateDefinitionSerializer(data=value)
         definition.is_valid(raise_exception=True)
-        return definition.validated_data
+        data = definition.validated_data
+        allocations = [
+            allocation
+            for section in data["sections"]
+            for allocation in [section["allocation"], *(i["allocation"] for i in section["items"])]
+            if allocation and allocation["to"] == UNIT
+        ]
+        wanted = {allocation["rental_unit"] for allocation in allocations}
+        found = set(
+            RentalUnit.objects.filter(realm=self.realm, id__in=wanted).values_list("id", flat=True)
+        )
+        if wanted - found:
+            raise serializers.ValidationError("A section sends its charges to an unknown unit.")
+        return data
 
     def create(self, validated_data):
         return save_template(None, validated_data)
@@ -154,6 +186,7 @@ class BillLineSerializer(RealmScopedSerializer):
             "section",
             "charge_type",
             "description",
+            "charged_on",
             "meter_number",
             "meter_previous",
             "meter_current",
@@ -167,14 +200,37 @@ class BillLineSerializer(RealmScopedSerializer):
         ]
 
 
+JOURNAL = BillLine.ChargeType.JOURNAL
+
+
+def _share_name(share: BillUnit) -> str:
+    return share.rental_unit.name if share.rental_unit else "Owner"
+
+
 class BillUnitSerializer(RealmScopedSerializer):
-    rental_unit_name = serializers.CharField(source="rental_unit.name", read_only=True)
+    """A share of a bill. The owner's has `owner` set and no rental unit. Its total is
+    everything charged to it, journals included."""
+
+    owner = serializers.BooleanField(source="is_owner", default=False)
+    rental_unit_name = serializers.SerializerMethodField()
     total = serializers.SerializerMethodField()
     lines = BillLineSerializer(many=True, required=False)
 
     class Meta:
         model = BillUnit
-        fields = ["id", "rental_unit", "rental_unit_name", "total", "lines"]
+        fields = ["id", "rental_unit", "owner", "rental_unit_name", "total", "lines"]
+
+    def validate(self, attrs):
+        owner = attrs.pop("is_owner", False)
+        if owner and attrs.get("rental_unit"):
+            raise serializers.ValidationError("The owner's share can't also be a unit's.")
+        if not owner and not attrs.get("rental_unit"):
+            raise serializers.ValidationError({"rental_unit": "Pick a unit for each share."})
+        attrs.setdefault("rental_unit", None)
+        return attrs
+
+    def get_rental_unit_name(self, share) -> str:
+        return _share_name(share)
 
     def get_total(self, share) -> Decimal:
         return sum((line.total for line in share.lines.all()), ZERO)
@@ -183,10 +239,14 @@ class BillUnitSerializer(RealmScopedSerializer):
 class BillSummarySerializer(RealmScopedSerializer):
     """A bill without its lines or raw content: what the list screen needs.
 
-    With `unit` in the context, the money covers only that unit's share.
+    The totals and services are the month's charges, comparable with `stated_total`. Journals
+    (balances moved onto the account, deposits) are counted apart, in `journals`; with them the
+    bill comes to `amount_due`. With `unit` in the context, the money covers only that unit's
+    share.
     """
 
     template_name = serializers.SerializerMethodField()
+    journals = serializers.SerializerMethodField()
     total_excl = serializers.SerializerMethodField()
     total_vat = serializers.SerializerMethodField()
     total = serializers.SerializerMethodField()
@@ -207,6 +267,7 @@ class BillSummarySerializer(RealmScopedSerializer):
             "opening_balance",
             "stated_total",
             "amount_due",
+            "journals",
             "total_excl",
             "total_vat",
             "total",
@@ -217,7 +278,7 @@ class BillSummarySerializer(RealmScopedSerializer):
     def get_template_name(self, bill) -> str:
         return bill.layout.get("name", "")
 
-    def _lines(self, bill) -> list[BillLine]:
+    def _all_lines(self, bill) -> list[BillLine]:
         unit = self.context.get("unit")
         return [
             line
@@ -225,6 +286,14 @@ class BillSummarySerializer(RealmScopedSerializer):
             if not unit or share.rental_unit_id == unit
             for line in share.lines.all()
         ]
+
+    def _lines(self, bill) -> list[BillLine]:
+        """The month's charges: every line but the journals."""
+        return [line for line in self._all_lines(bill) if line.charge_type != JOURNAL]
+
+    def get_journals(self, bill) -> Decimal:
+        lines = self._all_lines(bill)
+        return sum((line.total for line in lines if line.charge_type == JOURNAL), ZERO)
 
     def get_total_excl(self, bill) -> Decimal:
         return sum((line.amount_excl for line in self._lines(bill)), ZERO)
@@ -256,8 +325,11 @@ class BillSummarySerializer(RealmScopedSerializer):
         return [
             {
                 "rental_unit": share.rental_unit_id,
-                "rental_unit_name": share.rental_unit.name,
-                "total": sum((line.total for line in share.lines.all()), ZERO),
+                "owner": share.is_owner,
+                "rental_unit_name": _share_name(share),
+                "total": sum(
+                    (line.total for line in share.lines.all() if line.charge_type != JOURNAL), ZERO
+                ),
             }
             for share in bill.units.all()
         ]
@@ -291,9 +363,11 @@ class BillSerializer(BillSummarySerializer):
         return value
 
     def validate_units(self, units):
-        rental_units = [unit["rental_unit"] for unit in units]
+        rental_units = [unit["rental_unit"] for unit in units if unit["rental_unit"]]
         if len(set(rental_units)) != len(rental_units):
             raise serializers.ValidationError("Each rental unit can only appear once on a bill.")
+        if len(units) - len(rental_units) > 1:
+            raise serializers.ValidationError("A bill has only one owner's share.")
         return units
 
     def validate(self, attrs):

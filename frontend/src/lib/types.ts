@@ -96,7 +96,8 @@ export type ChargeCategory = "rates_taxes" | "refuse" | "sewerage" | "levy" | "i
 
 export type MunicipalCharge = {
   id: Id;
-  rental_unit: Id;
+  /** Null for the owner's own costs. */
+  rental_unit: Id | null;
   rental_unit_name: string;
   category: ChargeCategory;
   period: string;
@@ -107,7 +108,10 @@ export type MunicipalCharge = {
   bill: Id | null;
 };
 
-export type BillChargeType = "basic" | "capacity" | "usage" | "rebate" | "other";
+export type BillChargeType = "basic" | "capacity" | "usage" | "rebate" | "journal" | "other";
+
+/** Where a template's charges go when a bill PDF is read. */
+export type Allocation = { to: "split" } | { to: "owner" } | { to: "unit"; rental_unit: Id };
 
 export type FieldType = "text" | "number" | "money" | "date";
 export type Destination =
@@ -129,12 +133,18 @@ export type TemplateField = {
   usage_only: boolean;
 };
 
-export type TemplateItem = { label: string; charge_type: BillChargeType };
+export type TemplateItem = {
+  label: string;
+  charge_type: BillChargeType;
+  /** Null follows the section. */
+  allocation: Allocation | null;
+};
 
 export type TemplateSection = {
   key: string;
   label: string;
   destination: Destination;
+  allocation: Allocation;
   usage_unit: string;
   fields: TemplateField[];
   items: TemplateItem[];
@@ -158,6 +168,8 @@ export type BillLine = {
   section: string;
   charge_type: BillChargeType;
   description: string;
+  /** The line's own date, when it differs from the statement's (journals). */
+  charged_on: string | null;
   meter_number: string;
   meter_previous: number | null;
   meter_current: number | null;
@@ -170,10 +182,11 @@ export type BillLine = {
   total: number;
 };
 
-/** One rental unit's share of a printed bill. */
+/** One share of a printed bill: a rental unit's, or the owner's (no unit). */
 export type BillShare = {
   id: Id;
-  rental_unit: Id;
+  rental_unit: Id | null;
+  owner: boolean;
   rental_unit_name: string;
   total: number;
   lines: BillLine[];
@@ -198,11 +211,13 @@ export type BillSummary = {
   opening_balance: number | null;
   stated_total: number | null;
   amount_due: number | null;
+  /** Balances moved onto the account and deposits, kept apart from the month's totals. */
+  journals: number;
   total_excl: number;
   total_vat: number;
   total: number;
   services: Record<string, BillService>;
-  units: Pick<BillShare, "rental_unit" | "rental_unit_name" | "total">[];
+  units: Pick<BillShare, "rental_unit" | "owner" | "rental_unit_name" | "total">[];
 };
 
 export type Bill = Omit<BillSummary, "units"> & {
@@ -219,6 +234,7 @@ export type BillPdfLine = {
   section: string;
   charge_type: BillChargeType;
   description: string;
+  charged_on: string | null;
   meter_number: string;
   meter_previous: string | null;
   meter_current: string | null;
@@ -227,6 +243,42 @@ export type BillPdfLine = {
   usage: string | null;
   amount_excl: string;
   vat: string;
+};
+
+/** A line of an invoice, as issued: copied from the bill, with amounts as strings. */
+export type InvoiceLine = {
+  section: string;
+  charge_type: BillChargeType;
+  description: string;
+  charged_on: string | null;
+  meter_number: string;
+  usage: string | null;
+  usage_unit: string;
+  amount_excl: string;
+  vat: string;
+  total: string;
+};
+
+/** What a bill's share comes to, for a unit or (with `owner`) the owner. Made by saving the bill. */
+export type Invoice = {
+  id: Id;
+  number: string;
+  bill: Id;
+  bill_period: string;
+  rental_unit: Id | null;
+  owner: boolean;
+  rental_unit_name: string;
+  period: string;
+  issued_on: string;
+  due_on: string | null;
+  amount_excl: number;
+  vat: number;
+  total: number;
+  lines: InvoiceLine[];
+  paid_on: string | null;
+  transaction: Id | null;
+  transaction_description: string | null;
+  notes: string;
 };
 
 export type MeterKind = "water" | "electricity";
@@ -261,10 +313,16 @@ export type BillPdfMeter = {
 
 /** What /api/bills/read-pdf/ found in a bill PDF. Nothing is saved until the form is. */
 export type BillPdfDraft = {
+  /** Which kind of bill the PDF was read as, e.g. "George detailed statement". */
+  format: string;
   period: string | null;
   values: Record<string, string | null>;
-  /** One unit with no rental unit until every meter is linked; then one per meter's unit. */
-  units: { rental_unit: Id | null; lines: BillPdfLine[] }[];
+  /**
+   * One share per meter's unit, once every meter is linked; until then, one share with no
+   * rental unit for split charges. The owner's share (`owner`) has what the template sends
+   * to the owner.
+   */
+  units: { rental_unit: Id | null; owner: boolean; lines: BillPdfLine[] }[];
   meters: BillPdfMeter[];
   checks: { ok: boolean; label: string }[];
   notes: string[];
@@ -384,6 +442,7 @@ export const BILL_CHARGE_TYPES: Record<BillChargeType, string> = {
   capacity: "Amperage",
   usage: "Usage",
   rebate: "Rebate / free",
+  journal: "Journal / moved in",
   other: "Other",
 };
 

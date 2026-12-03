@@ -42,7 +42,8 @@ type Form = {
 };
 
 const toForm = (row?: MunicipalCharge): Form => ({
-  rental_unit: row ? String(row.rental_unit) : "",
+  // "owner" for the owner's own costs, which have no unit.
+  rental_unit: row ? (row.rental_unit === null ? "owner" : String(row.rental_unit)) : "",
   category: row?.category ?? "rates_taxes",
   month: row ? row.period.slice(0, 7) : thisMonth(),
   amount: row ? String(row.amount) : "",
@@ -74,7 +75,7 @@ function ChargesPage() {
     save.mutate(
       {
         id: editing?.id,
-        rental_unit: Number(form.rental_unit),
+        rental_unit: form.rental_unit === "owner" ? null : Number(form.rental_unit),
         category: form.category,
         period: `${form.month}-01`,
         amount: form.amount,
@@ -231,7 +232,7 @@ function ChargesPage() {
           </Field>
         </div>
         <div className="grid grid-cols-2 gap-3">
-          <Field label="Rental unit" htmlFor="c-unit">
+          <Field label="Charged to" htmlFor="c-unit">
             <NativeSelect
               id="c-unit"
               required
@@ -246,6 +247,7 @@ function ChargesPage() {
                   {u.name}
                 </option>
               ))}
+              <option value="owner">Owner</option>
             </NativeSelect>
           </Field>
           <Field label="Amount (R)" htmlFor="c-amount">

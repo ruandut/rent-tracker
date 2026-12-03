@@ -126,23 +126,35 @@ class Bill(TenantModel):
 
 
 class BillUnit(models.Model):
-    """One rental unit's share of a printed bill."""
+    """One share of a printed bill: a rental unit's, or with no unit, the owner's.
+
+    The owner's share holds what the owner covers rather than the tenants, like rates.
+    """
 
     bill = models.ForeignKey(Bill, on_delete=models.CASCADE, related_name="units")
-    # Protected: a unit's billing history shouldn't vanish with the unit.
+    # Protected: a unit's billing history shouldn't vanish with the unit. Empty = the owner.
     rental_unit = models.ForeignKey(
-        RentalUnit, on_delete=models.PROTECT, related_name="bill_shares"
+        RentalUnit, on_delete=models.PROTECT, null=True, blank=True, related_name="bill_shares"
     )
     position = models.PositiveSmallIntegerField(default=0)
 
     class Meta:
         ordering = ["position", "id"]
         constraints = [
-            models.UniqueConstraint(fields=["bill", "rental_unit"], name="one_share_per_bill_unit")
+            models.UniqueConstraint(fields=["bill", "rental_unit"], name="one_share_per_bill_unit"),
+            models.UniqueConstraint(
+                fields=["bill"],
+                condition=models.Q(rental_unit__isnull=True),
+                name="one_owner_share_per_bill",
+            ),
         ]
 
     def __str__(self):
-        return f"{self.rental_unit} on {self.bill}"
+        return f"{self.rental_unit or 'Owner'} on {self.bill}"
+
+    @property
+    def is_owner(self) -> bool:
+        return self.rental_unit_id is None
 
 
 class BillLine(models.Model):
@@ -151,6 +163,9 @@ class BillLine(models.Model):
         CAPACITY = "capacity", "Amperage"
         USAGE = "usage", "Usage"
         REBATE = "rebate", "Rebate / free allowance"
+        # A balance moved onto the account, e.g. on transfer of ownership, or a deposit. Part of
+        # the amount due, but not the month's levies or usage.
+        JOURNAL = "journal", "Journal / balance moved in"
         OTHER = "other", "Other"
 
     bill_unit = models.ForeignKey(BillUnit, on_delete=models.CASCADE, related_name="lines")
@@ -161,6 +176,8 @@ class BillLine(models.Model):
         max_length=20, choices=ChargeType.choices, default=ChargeType.OTHER
     )
     description = models.CharField(max_length=255, blank=True)
+    # The line's own date when it differs from the statement's, as journals' do.
+    charged_on = models.DateField(null=True, blank=True)
     meter_number = models.CharField(max_length=50, blank=True)
     meter_previous = models.DecimalField(max_digits=12, decimal_places=3, null=True, blank=True)
     meter_current = models.DecimalField(max_digits=12, decimal_places=3, null=True, blank=True)

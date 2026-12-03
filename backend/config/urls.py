@@ -20,6 +20,7 @@ urlpatterns = [
     path("api/", include("apps.ledger.urls")),
     path("api/", include("apps.bills.urls")),
     path("api/", include("apps.utilities.urls")),
+    path("api/", include("apps.invoices.urls")),
     path("api/notifications/", include("apps.notifications.urls")),
 ]
 

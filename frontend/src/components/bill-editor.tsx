@@ -17,6 +17,7 @@ import {
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 
+import { BillInvoices } from "@/components/bill-invoices";
 import { Field, NativeSelect } from "@/components/form";
 import {
   AlertDialog,
@@ -33,7 +34,7 @@ import { Input } from "@/components/ui/input";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { api, apiBlob, useAll, useRemove } from "@/lib/api";
-import { formatMoney, formatMonth, parseBillAmount, thisMonth } from "@/lib/format";
+import { formatDate, formatMoney, formatMonth, parseBillAmount, thisMonth } from "@/lib/format";
 import {
   BILL_BUILTINS,
   BILL_CHARGE_TYPES,
@@ -59,12 +60,17 @@ type LineForm = {
   section: string;
   charge_type: BillChargeType;
   description: string;
+  /** Kept as read, for lines dated apart from the statement (journals). */
+  charged_on: string | null;
   amount_excl: string;
   /** Everything else on the line, built-in or custom, by field key. */
   values: Values;
 };
 
+/** A tab of the bill: a rental unit's share, or with `rental_unit` OWNER, the owner's. */
 type UnitForm = { key: number; rental_unit: string; lines: LineForm[] };
+
+const OWNER = "owner";
 
 export type BillForm = {
   month: string;
@@ -113,6 +119,7 @@ const lineForm = (line: BillLine, layout: BillLayout): LineForm => {
     section: line.section,
     charge_type: line.charge_type,
     description: line.description,
+    charged_on: line.charged_on,
     amount_excl: shown(line.amount_excl, "money"),
     values: fieldValues(section?.fields ?? [], LINE_BUILTINS, line, line.extra),
   };
@@ -125,7 +132,7 @@ export const toForm = (bill: Bill): BillForm => ({
   notes: bill.notes,
   units: bill.units.map((share) => ({
     key: nextKey++,
-    rental_unit: String(share.rental_unit),
+    rental_unit: share.owner ? OWNER : String(share.rental_unit),
     lines: share.lines.map((line) => lineForm(line, bill.layout)),
   })),
 });
@@ -152,7 +159,8 @@ export const carryForward = (previous: Bill, layout: BillLayout): BillForm => {
     units: form.units.map((unit) => ({
       ...unit,
       lines: unit.lines
-        .filter((line) => sections.has(line.section))
+        // Journals are one-off balances moved onto the account, not monthly items.
+        .filter((line) => sections.has(line.section) && line.charge_type !== "journal")
         .map((line) => ({
           ...line,
           amount_excl: "",
@@ -181,15 +189,20 @@ const draftLine = (line: BillPdfLine, layout: BillLayout): LineForm => {
     section: line.section,
     charge_type: line.charge_type,
     description: line.description,
+    charged_on: line.charged_on,
     amount_excl: shown(line.amount_excl, "money"),
     values: fieldValues(section?.fields ?? [], LINE_BUILTINS, line, {}),
   };
 };
 
+/** The share of a draft that still needs splitting by hand: its meters aren't all linked. */
+const looseShare = (draft: BillPdfDraft) =>
+  draft.units.find((unit) => !unit.owner && unit.rental_unit === null);
+
 /**
  * The form with a PDF's numbers in: its bill fields, and its lines. Once its meters are linked
- * the PDF says which unit gets what, so its units replace the form's; until then every line
- * goes on one unit's tab.
+ * the PDF says which unit gets what, so its shares replace the form's; until then the lines to
+ * split go on one unit's tab. Either way, what the template sends to the owner is the Owner tab.
  */
 const applyDraft = (
   form: BillForm,
@@ -198,22 +211,29 @@ const applyDraft = (
   unitKey: number,
   onlyUnit: string,
 ): BillForm => {
-  const split = draft.units.some((unit) => unit.rental_unit !== null);
-  const units = split
-    ? draft.units.map((unit) => ({
-        key: nextKey++,
-        rental_unit: String(unit.rental_unit),
-        lines: unit.lines.map((line) => draftLine(line, layout)),
-      }))
-    : form.units.map((unit) =>
-        unit.key === unitKey
-          ? {
-              ...unit,
-              rental_unit: unit.rental_unit || onlyUnit,
-              lines: draft.units[0].lines.map((line) => draftLine(line, layout)),
-            }
-          : unit,
-      );
+  const toTab = (unit: BillPdfDraft["units"][number], tab?: UnitForm): UnitForm => ({
+    key: tab?.key ?? nextKey++,
+    rental_unit: unit.owner ? OWNER : unit.rental_unit === null ? "" : String(unit.rental_unit),
+    lines: unit.lines.map((line) => draftLine(line, layout)),
+  });
+  const loose = looseShare(draft);
+  let units: UnitForm[];
+  if (!loose) {
+    units = draft.units.map((unit) => toTab(unit));
+  } else {
+    const owner = draft.units.find((unit) => unit.owner);
+    const kept = form.units.filter((unit) => !owner || unit.rental_unit !== OWNER);
+    const target =
+      kept.find((unit) => unit.key === unitKey) ?? kept.find((unit) => unit.rental_unit !== OWNER);
+    units = target
+      ? kept.map((unit) =>
+          unit.key === target.key
+            ? { ...toTab(loose, unit), rental_unit: unit.rental_unit || onlyUnit }
+            : unit,
+        )
+      : [...kept, { ...toTab(loose), rental_unit: onlyUnit }];
+    if (owner) units.push(toTab(owner));
+  }
   return {
     ...form,
     month: draft.period ? draft.period.slice(0, 7) : form.month,
@@ -258,7 +278,9 @@ const toPayload = (form: BillForm, layout: BillLayout, templateId?: number) => (
   notes: form.notes,
   ...toPayloadFields(layout.bill_fields, BILL_BUILTINS, form.values),
   units: form.units.map((unit) => ({
-    rental_unit: Number(unit.rental_unit),
+    ...(unit.rental_unit === OWNER
+      ? { owner: true, rental_unit: null }
+      : { owner: false, rental_unit: Number(unit.rental_unit) }),
     lines: unit.lines.map((line) => {
       const section = layout.sections.find((other) => other.key === line.section);
       const fields = toPayloadFields(section?.fields ?? [], LINE_BUILTINS, line.values);
@@ -266,6 +288,7 @@ const toPayload = (form: BillForm, layout: BillLayout, templateId?: number) => (
         section: line.section,
         charge_type: line.charge_type,
         description: line.description,
+        charged_on: line.charged_on,
         amount_excl: parseBillAmount(line.amount_excl),
         ...fields,
         vat: parseBillAmount(line.values.vat ?? "") || "0",
@@ -273,6 +296,8 @@ const toPayload = (form: BillForm, layout: BillLayout, templateId?: number) => (
     }),
   })),
 });
+
+const monthLines = (lines: LineForm[]) => lines.filter((line) => line.charge_type !== "journal");
 
 const lineCents = (lines: LineForm[]) =>
   lines.reduce(
@@ -369,10 +394,19 @@ export function BillEditor({
 
   const active = form.units.find((unit) => unit.key === activeKey) ?? form.units[0];
   const unitName = (unit: UnitForm) =>
-    units.data?.find((other) => String(other.id) === unit.rental_unit)?.name ?? "New unit";
-  const free = (units.data ?? []).filter(
-    (unit) => unit.is_active && !form.units.some((u) => u.rental_unit === String(unit.id)),
-  );
+    unit.rental_unit === OWNER
+      ? "Owner"
+      : (units.data?.find((other) => String(other.id) === unit.rental_unit)?.name ?? "New unit");
+  const ownerTaken = form.units.some((unit) => unit.rental_unit === OWNER);
+  // What a new tab could be: a unit not on the bill yet, or the owner.
+  const free = [
+    ...(units.data ?? [])
+      .filter(
+        (unit) => unit.is_active && !form.units.some((u) => u.rental_unit === String(unit.id)),
+      )
+      .map((unit) => String(unit.id)),
+    ...(ownerTaken ? [] : [OWNER]),
+  ];
   const canAddUnit = free.length > form.units.filter((unit) => !unit.rental_unit).length;
 
   const set = <K extends keyof BillForm>(key: K, value: BillForm[K]) =>
@@ -397,6 +431,7 @@ export function BillEditor({
         section,
         charge_type,
         description: label,
+        charged_on: null,
         amount_excl: "",
         values: sibling?.values.meter_number ? { meter_number: sibling.values.meter_number } : {},
       };
@@ -414,7 +449,7 @@ export function BillEditor({
   const addUnit = (copyLines: boolean) => {
     const unit: UnitForm = {
       key: nextKey++,
-      rental_unit: free.length === 1 ? String(free[0].id) : "",
+      rental_unit: free.length === 1 ? free[0] : "",
       lines: copyLines ? active.lines.map((line) => ({ ...line, key: nextKey++ })) : [],
     };
     set("units", [...form.units, unit]);
@@ -525,10 +560,15 @@ export function BillEditor({
     save.mutate();
   };
 
+  // The month's charges compare with the bill's total levies; with journals, with the amount due.
   const totalCents = form.units.reduce((sum, unit) => sum + lineCents(unit.lines), 0);
+  const monthCents = form.units.reduce((sum, unit) => sum + lineCents(monthLines(unit.lines)), 0);
+  const hasJournals = totalCents !== monthCents;
   const lineCount = form.units.reduce((sum, unit) => sum + unit.lines.length, 0);
   const stated = parseBillAmount(form.values.stated_total ?? "");
-  const difference = stated === "" ? null : totalCents - cents(Number(stated));
+  const difference = stated === "" ? null : monthCents - cents(Number(stated));
+  const due = parseBillAmount(form.values.amount_due ?? "");
+  const dueDifference = !hasJournals || due === "" ? null : totalCents - cents(Number(due));
 
   return (
     <form onSubmit={submit} className="mx-auto grid w-full max-w-[110rem] gap-4 p-4 md:p-6">
@@ -562,7 +602,8 @@ export function BillEditor({
               file={draft.file}
               draft={draft.found}
               unitName={
-                form.units.length > 1 && draft.found.units[0].rental_unit === null
+                form.units.filter((unit) => unit.rental_unit !== OWNER).length > 1 &&
+                looseShare(draft.found)
                   ? unitName(active)
                   : null
               }
@@ -577,6 +618,7 @@ export function BillEditor({
               onDismiss={() => setDraft(null)}
             />
           )}
+          {bill && <BillInvoices bill={bill} />}
           <section className="grid gap-3 rounded-xl border p-4 sm:grid-cols-2 lg:grid-cols-4">
             <Field label="Bill month" htmlFor="b-month">
               <Input
@@ -649,7 +691,7 @@ export function BillEditor({
               </div>
             </div>
             <div className="flex items-end gap-2">
-              <Field label="Rental unit" htmlFor="b-unit" className="max-w-xs flex-1">
+              <Field label="Charged to" htmlFor="b-unit" className="max-w-xs flex-1">
                 <NativeSelect
                   id="b-unit"
                   required
@@ -675,6 +717,14 @@ export function BillEditor({
                         {unit.name}
                       </option>
                     ))}
+                  <option
+                    value={OWNER}
+                    disabled={form.units.some(
+                      (other) => other.key !== active.key && other.rental_unit === OWNER,
+                    )}
+                  >
+                    Owner
+                  </option>
                 </NativeSelect>
               </Field>
               {form.units.length > 1 && (
@@ -732,23 +782,21 @@ export function BillEditor({
 
       <div className="sticky bottom-0 z-10 -mx-4 flex flex-wrap items-center justify-between gap-3 border-t bg-background px-4 py-3 md:-mx-6 md:px-6">
         <div className="text-sm">
-          <span className="font-medium tabular-nums">{formatMoney(totalCents / 100)}</span>{" "}
+          <span className="font-medium tabular-nums">{formatMoney(monthCents / 100)}</span>{" "}
           <span className="text-muted-foreground">
             from {lineCount} lines across {form.units.length}{" "}
-            {form.units.length === 1 ? "unit" : "units"}
+            {form.units.length === 1 ? "tab" : "tabs"}
           </span>
-          {difference !== null && (
-            <span
-              className={cn(
-                "ml-2 font-medium",
-                difference === 0
-                  ? "text-emerald-600 dark:text-emerald-400"
-                  : "text-rose-600 dark:text-rose-400",
-              )}
-            >
-              {difference === 0
-                ? "Matches the bill"
-                : `${formatMoney(Math.abs(difference) / 100)} ${difference > 0 ? "over" : "short of"} the bill`}
+          <Agreement difference={difference} matches="Matches the bill" of="the bill" />
+          {hasJournals && (
+            <span className="block sm:inline">
+              <span className="text-muted-foreground sm:ml-3">With journals </span>
+              <span className="font-medium tabular-nums">{formatMoney(totalCents / 100)}</span>
+              <Agreement
+                difference={dueDifference}
+                matches="Matches the amount due"
+                of="the amount due"
+              />
             </span>
           )}
           {(problem ?? save.error) && (
@@ -810,6 +858,33 @@ export function BillEditor({
   );
 }
 
+/** Whether a total agrees with what the bill prints. */
+function Agreement({
+  difference,
+  matches,
+  of,
+}: {
+  difference: number | null;
+  matches: string;
+  of: string;
+}) {
+  if (difference === null) return null;
+  return (
+    <span
+      className={cn(
+        "ml-2 font-medium",
+        difference === 0
+          ? "text-emerald-600 dark:text-emerald-400"
+          : "text-rose-600 dark:text-rose-400",
+      )}
+    >
+      {difference === 0
+        ? matches
+        : `${formatMoney(Math.abs(difference) / 100)} ${difference > 0 ? "over" : "short of"} ${of}`}
+    </span>
+  );
+}
+
 /** What reading the PDF found, and every check it ran on the numbers. */
 function PdfReport({
   file,
@@ -838,7 +913,8 @@ function PdfReport({
         <h3 className="min-w-0 font-medium break-words">
           Filled in from {file}
           <span className="block font-normal text-muted-foreground">
-            Nothing is saved yet. Check the lines against the bill, then save.
+            Read as a {draft.format}. Nothing is saved yet. Check the lines against the bill, then
+            save.
           </span>
         </h3>
         <Button type="button" variant="ghost" size="icon" aria-label="Hide" onClick={onDismiss}>
@@ -881,7 +957,7 @@ function PdfReport({
           ...draft.notes,
           ...(unitName
             ? [
-                `Every line went onto ${unitName}. Move the other units' shares to their tabs before saving.`,
+                `Every line to split went onto ${unitName}. Move the other units' shares to their tabs before saving.`,
               ]
             : []),
         ].map((note) => (
@@ -1059,6 +1135,9 @@ function LineRow({
 
   return (
     <div className="grid gap-2 border-t pt-3 first-of-type:border-t-0 first-of-type:pt-0">
+      {line.charged_on && (
+        <p className="text-xs text-muted-foreground">Dated {formatDate(line.charged_on)}</p>
+      )}
       <div className="grid gap-2 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
         <Input
           aria-label="Description"

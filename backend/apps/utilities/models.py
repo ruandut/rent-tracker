@@ -66,7 +66,10 @@ class MunicipalCharge(TenantModel):
         INSURANCE = "insurance", "Insurance"
         OTHER = "other", "Other"
 
-    rental_unit = models.ForeignKey(RentalUnit, on_delete=models.CASCADE, related_name="charges")
+    # Empty = the owner's cost, from the owner's share of a bill.
+    rental_unit = models.ForeignKey(
+        RentalUnit, on_delete=models.CASCADE, null=True, blank=True, related_name="charges"
+    )
     category = models.CharField(max_length=20, choices=Category.choices)
     period = models.DateField()
     amount = models.DecimalField(max_digits=12, decimal_places=2)
@@ -84,7 +87,7 @@ class MunicipalCharge(TenantModel):
         ordering = ["-period", "rental_unit__name", "category"]
 
     def __str__(self):
-        return f"{self.rental_unit} {self.category} {self.period:%Y-%m}"
+        return f"{self.rental_unit or 'Owner'} {self.category} {self.period:%Y-%m}"
 
     def save(self, *args, **kwargs):
         self.period = _first_of_month(self.period)

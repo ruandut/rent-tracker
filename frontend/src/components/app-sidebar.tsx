@@ -21,6 +21,7 @@ import {
   Tags,
   Users,
   type LucideIcon,
+  FileText,
 } from "lucide-react";
 
 import {
@@ -65,6 +66,7 @@ const MONEY: NavItem[] = [
 ];
 const PROPERTY: NavItem[] = [
   { to: "/bills", label: "Municipal bills", icon: ReceiptText },
+  { to: "/invoices", label: "Invoices", icon: FileText },
   { to: "/utilities", label: "Water & electricity", icon: Droplets },
   { to: "/charges", label: "Rates & taxes", icon: Landmark },
   { to: "/units", label: "Rental units", icon: Building2 },

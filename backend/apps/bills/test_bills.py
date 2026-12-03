@@ -340,7 +340,10 @@ def test_the_current_fields_are_the_default_template(api, realm):
         "other",
     ]
     electricity = definition["sections"][3]
-    assert {"label": "Amperage", "charge_type": "capacity"} in electricity["items"]
+    assert {"label": "Amperage", "charge_type": "capacity", "allocation": None} in electricity[
+        "items"
+    ]
+    assert electricity["allocation"] == {"to": "split"}
 
 
 def test_a_bill_on_a_custom_template_keeps_custom_values_and_routes_by_destination(api, units):
@@ -452,5 +455,90 @@ def test_making_a_template_default_replaces_the_old_one(api):
 def test_broken_template_definitions_are_rejected(api, change):
     definition = custom_definition()
     change(definition)
+    res = api.post("/api/bill-templates/", {"name": "Bad", "definition": definition}, format="json")
+    assert res.status_code == 400
+
+
+def owner_share(*lines):
+    return {"owner": True, "rental_unit": None, "lines": list(lines)}
+
+
+def test_the_owner_has_a_share_of_its_own(api, units):
+    data = body(units, stated_total="2059.98")
+    data["units"].append(owner_share(line("rates", "1000.00", description="Owner's rates")))
+    res = api.post(URL, data, format="json")
+    assert res.status_code == 201, res.json()
+    owner = next(share for share in res.json()["units"] if share["owner"])
+    assert (owner["rental_unit"], owner["rental_unit_name"], owner["total"]) == (
+        None,
+        "Owner",
+        1000,
+    )
+    charge = MunicipalCharge.objects.get(rental_unit=None)
+    assert (charge.category, charge.amount) == ("rates_taxes", Decimal("1000.00"))
+    listed = api.get("/api/charges/").json()
+    assert {row["rental_unit_name"] for row in listed} == {"Main", "Owner"}
+
+
+@pytest.mark.parametrize(
+    ("shares", "message"),
+    [
+        ([owner_share(), owner_share()], "only one owner's share"),
+        ([{"owner": True, "rental_unit": "main", "lines": []}], "can't also be a unit's"),
+        ([{"rental_unit": None, "lines": []}], "Pick a unit"),
+    ],
+)
+def test_owner_shares_are_checked(api, units, shares, message):
+    for share in shares:
+        if share["rental_unit"] == "main":
+            share["rental_unit"] = units[0].id
+    data = body(units)
+    data["units"] = shares
+    res = api.post(URL, data, format="json")
+    assert res.status_code == 400
+    assert message in str(res.json())
+
+
+def test_journals_are_counted_apart_from_the_months_charges(api, units):
+    data = body(units)
+    data["units"].append(
+        owner_share(line("water", "4892.00", charge_type="journal", charged_on="2026-11-11"))
+    )
+    res = api.post(URL, data, format="json")
+    assert res.status_code == 201, res.json()
+    bill = res.json()
+    assert (bill["total"], bill["journals"]) == (1059.98, 4892)
+    owner = next(share for share in bill["units"] if share["owner"])
+    assert owner["lines"][0]["charged_on"] == "2026-11-11"
+    listed = api.get(URL).json()[0]
+    assert (listed["total"], listed["journals"]) == (1059.98, 4892)
+    # Journals aren't the month's usage or charges.
+    assert not MunicipalCharge.objects.filter(amount=Decimal("4892.00")).exists()
+    assert UtilityReading.objects.get(kind="water").cost == Decimal("138.00")
+
+
+def test_templates_say_where_charges_go(api, units):
+    definition = custom_definition()
+    definition["sections"][0]["allocation"] = {"to": "unit", "rental_unit": units[1].id}
+    definition["sections"][0]["items"][0]["allocation"] = {"to": "owner", "rental_unit": 5}
+    res = api.post(
+        "/api/bill-templates/", {"name": "Routed", "definition": definition}, format="json"
+    )
+    assert res.status_code == 201, res.json()
+    sections = res.json()["definition"]["sections"]
+    assert sections[0]["allocation"] == {"to": "unit", "rental_unit": units[1].id}
+    # A unit only matters when it's the target.
+    assert sections[0]["items"][0]["allocation"] == {"to": "owner"}
+    # Left out, a section is split and an item follows its section.
+    assert sections[1]["allocation"] == {"to": "split"}
+
+
+@pytest.mark.parametrize(
+    "allocation",
+    [{"to": "unit"}, {"to": "unit", "rental_unit": 999999}, {"to": "landlord"}],
+)
+def test_broken_allocations_are_rejected(api, allocation):
+    definition = custom_definition()
+    definition["sections"][0]["allocation"] = allocation
     res = api.post("/api/bill-templates/", {"name": "Bad", "definition": definition}, format="json")
     assert res.status_code == 400

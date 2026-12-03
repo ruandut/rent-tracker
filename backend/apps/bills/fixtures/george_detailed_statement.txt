@@ -1,0 +1,137 @@
+George Municipality                                                            Tel: 044 8019111
+
+                                                                                                                                         Fax: 086 5896402
+
+                                                                                                                                         E-Mail: accounts@george.gov.za
+Mr/Mrs A Sample                                                                                                                      Address:71 York Street, George,
+                                                                                                                                         George,6530
+1 Sample Street
+George
+George
+6530                                                                                                                                Municipality VAT Nr: 4630193664
+                           Computer Generated Tax Invoice For: November - 2026                                          Old Account Number
+        Name            Mr/Mrs A Sample                                                                               Account Number            000000001234
+    Election Ward       Ward-1                                     Receipts Until Date             2026-11-24             VAT Reg Number
+               Property Physical Address                                                      Consumer Deposit
+                                                                                Cash                                   Guarantee                          Statement Date
+
+2 Sample Street                                                                R0.00                                     R0.00                             2026-11-24
+
+                 Sectional Title/Farm/PSI                                SS Unit Nr                               Market Value                               Due Date
+                                                                              0                                   R 1,000,000                               2026-12-20
+              SG Number                                       Yearly Rates                                         Stand Size                             Invoice Number
+     C000/0000/00000000/00000                                   R 10,000                               480.00 m²                  0.0500 ha          202611/000000001234
+
+                                                                                                                 Charge                                        Charge
+       Date                                                   Details                                      (Excluding VAT )            VAT               (Including VAT)
+
+                           Opening Balance                                                                              R 0.00             R 0.00                        R 0.00
+       2026-11-04          Billing Transfer Normal Journal - Property Rates - Transfer of                         R 1,459.88               R 0.00                   R 1,459.88
+                           Ow  nership
+       2026-11-04          Billing Transfer Normal Journal - Waste Disposal - Transfer of                            R 658.08             R 98.71                     R 756.79
+                           Ow  nership
+       2026-11-04          Billing Transfer Normal Journal - Sanitation Basic - Transfer of                          R 665.21             R 99.78                     R 764.99
+                           Ow  nership
+       2026-11-11          Billing Deposit Journal - Water Metered - Deposit - Water Metered -                    R 4,892.00               R 0.00                   R 4,892.00
+                           Add New     Deposit
+       2026-11-20          Billing Transfer Normal Journal - Electricity Basic - transfer elec                       R 929.17           R 139.37                    R 1,068.54
+                           basic for oct - change of ow      nership
+                           Sub Total                                                                              R 8,604.34          R 337.86                      R 8,942.20
+                                                                                                                 Charge                                        Charge
+       Date                                                   Details                                                                  VAT
+                                                                                                           (Excluding VAT )                              (Including VAT)
+
+                                                                                Property Rates
+       2026-11-24          2801 - Residential                                                                     R 1,638.50               R 0.00                   R 1,638.50
+       2026-11-24          Rebate: Valuation Rebate                                                                (R 121.48)              R 0.00                   (R 121.48)
+       2026-11-24          Rebate: Residential Legislative Rebate                                                     (R 8.48)             R 0.00                      (R 8.48)
+                           Sub Total                                                                              R 1,508.54               R 0.00                   R 1,508.54
+                                                                                Waste Disposal
+       2026-11-24          2714 - Refuse Second Dw        elling                                                     R 680.02           R 102.00                      R 782.02
+                           Sub Total                                                                                 R 680.02           R 102.00                      R 782.02
+                                                                                   Sanitation
+       2026-11-24          U2608 - Second Dw       elling                                                            R 687.38           R 103.11                      R 790.49
+                           Sub Total                                                                                 R 687.38           R 103.11                      R 790.49
+                                                                                   Electricity
+                           BPDOM - Prepaid Domestic >20 Amps
+       2026-11-24          Physical Meter Nr: 22222222222                                                            R 394.78             R 59.22                     R 454.00
+                           Meter Connection Size: 40 - 40
+
+                           Sub Total                                                                                 R 394.78             R 59.22                     R 454.00
+                                                                                     Water
+                           B1401 - Residential: George
+       2026-11-24          Physical Meter Nr: WM2002                                                               R 162.09             R 24.31                     R 186.40
+                           Meter Connection Size: 1 - 1
+
+                           Free Water Dw     elling Units: 1  Dw  elling Units: 1  9.067762 x 22.
+       2026-11-24          880000 = 207.47 0.000000 x 22.880000 = 0.00                                             (R 207.47)           (R 31.12)                   (R 238.59)
+                           Physical Meter Nr: WM2002
+
+                                                                                  Page 1 of 3
+                                                                                                           Charge                                         Charge
+Date                                                    Details                                                                   VAT
+                                                                                                     (Excluding VAT )                               (Including VAT)
+
+                                                                               Water
+                    Reading dates: Cur 15/11/2026 Prev 30/09/2026 (46 days)
+                    Cur 1479.000 Prev 1428.000 Cons 51.000 KL
+                    Meter WM2002 (Estimate)
+                    Factor: 1.000000
+                    Dw  elling Units: 1
+                    9.067762 x 22.880000 = 207.47
+2026-11-24          13.601643 x 22.880000 = 311.21                                                           R 1,529.43            R 229.41                    R 1,758.84
+                    7.556468 x 26.880000 = 203.12
+                    15.112936 x 35.950000 = 543.31
+                    5.661191 x 46.690000 = 264.32
+                    Meter Transaction
+                    Meter Connection Size: 1 - 1
+                    Tariff : 1401 - Residential: George
+                    Tariff Rate: 1401 - Residential: George
+                    B1401 - Residential: George
+2026-11-24          Physical Meter Nr: WM1001                                                                 R 162.09             R 24.31                       R 186.40
+                    Meter Connection Size: 1 - 1
+
+                    Free Water Dw     elling Units: 1  Dw   elling Units: 1  5.716632 x 22.
+2026-11-24          880000 = 130.80                                                                          (R 130.80)           (R 19.62)                     (R 150.42)
+                    Physical Meter Nr: WM1001
+                    Reading dates: Cur 29/10/2026 Prev 30/09/2026 (29 days)
+                    Cur 4640.000 Prev 4631.000 Cons 9.000 KL
+                    Meter WM1001
+                    Factor: 1.000000
+                    Dw  elling Units: 1
+2026-11-24          5.716632 x 22.880000 = 130.80                                                              R 205.92             R 30.89                       R 236.81
+                    3.283368 x 22.880000 = 75.12
+                    Meter Transaction
+                    Meter Connection Size: 1 - 1
+                    Tariff : 1401 - Residential: George
+                    Tariff Rate: 1401 - Residential: George
+                    Sub Total                                                                                R 1,721.26            R 258.18                    R 1,979.44
+                                        Total Levies for the Month                                            R 4,991.98            R 522.51                    R 5,514.49
+
+180+ Days                 150 Days                 120 Days                  90 Days                  60 Days                  30 Days                   Current
+   R 0.00                    R 0.00                   R 0.00                   R 0.00                   R 0.00                   R 0.00                R 14,456.69
+                                                                                                    Amount Due                 VAT Due             Total Amount Due
+                                                                                                     R 13,596.32               R 860.37                R 14,456.69
+
+Advance                   R 0.00            Please ensure that payments are made w           ell in advance of due date            Amount              R 14,456.69
+                                                          w hen making use of EFT/3rd Party Payments
+
+          Remaning Capital Amount                                            Intallment Amount                                        Remaining Period
+                      R 0.00                                                       R 0.00
+
+                                                                            Page 2 of 3
+                                                                    REMITTANCE ADVICE
+                                                      THIS STUB ACCOMPANY PAYMENT
+                        Name                              Final Date for Payment              Account Number                       Amount Payable
+Mr/Mrs A Sample                                                      2026-12-20                       000000001234                            R 14,456.69
+
+                                                                                                                     Bank Details
+                                                                                                                     Bank: First National Bank
+                                                                                                                     Account Number: 62869623150
+                                                               Proof of payments to:    payments@george.gov.za       Branch Code: 250655
+                                                               Queries to:    accounts@george.gov.za                 Type: Cheque
+
+                                                                                                                     Swift Code: FIRNZAJJ
+                                                                                                                     Ref. Nr:  GRG000000001234
+
+                                                                         Page 3 of 3

@@ -35,7 +35,7 @@ Water Metered          R 0.00     R 0.00     R 1 397.08 R 209.56   R 0.00     R 
 Deposit: Water Metered R 0.00     R 0.00     R 0.00     R 0.00     R 0.00     R 4 892.00 R 4 892.00
 Total                  R 0.00     R 0.00     R 3 624.58 R 317.40   R 12.00    R 5 960.54 R 9 914.52
 
-  Water Details:                          R 9 597.12     R 317.40     R 9 914.52     2026-11-20
+  Water Details:                          R 9 457.75     R 456.77     R 9 914.52     2026-11-20
 
      Type      Meter Number   Previous Reading   New Reading   Consumption   Reading Days
      Water     BX1                4631              4640             9            29
@@ -133,10 +133,19 @@ def test_each_service_lands_in_its_templates_section(api):
     assert (second["reading_from"], second["reading_to"]) == ("2026-09-30", "2026-11-15")
 
 
-def test_journals_are_noted_but_not_charged(api):
-    notes = upload(api).json()["notes"]
-    assert any("Deposit: Water Metered" in note for note in notes)
-    assert any("R 5 960.54" in note for note in notes)
+def test_journals_go_on_the_owners_share(api):
+    draft = upload(api).json()
+    owner = next(unit for unit in draft["units"] if unit["owner"])
+    assert owner["rental_unit"] is None
+    # Split into excl and VAT when the service carries VAT; the deposit doesn't.
+    assert _amounts(owner) == {
+        "Journal: Electricity Basic": ("929.17", "139.37", "", None),
+        "Journal: Deposit: Water Metered": ("4892.00", "0.00", "", None),
+    }
+    assert {line["charge_type"] for line in owner["lines"]} == {"journal"}
+    assert "With the journals, the lines come to the amount due, R 9 914.52" in [
+        check["label"] for check in draft["checks"] if check["ok"]
+    ]
 
 
 def test_a_single_meter_goes_on_the_metered_line():
@@ -253,10 +262,15 @@ def _amounts(unit):
 def test_linked_meters_split_the_bill_between_their_units(api, linked):
     house, flat = linked
     draft = upload(api).json()
-    assert [unit["rental_unit"] for unit in draft["units"]] == [house.id, flat.id]
+    assert [unit["rental_unit"] for unit in draft["units"]] == [house.id, flat.id, None]
+    assert _amounts(draft["units"][1])["Electricity Basic"] == (
+        # George charges only connections over 20 A, so it's the flat's 40 A meter's.
+        "394.78",
+        "59.22",
+        "22222222222",
+        None,
+    )
     assert _amounts(draft["units"][0]) == {
-        # One fixed fee per meter, naming the meter it's for.
-        "Electricity Basic": ("197.39", "29.61", "11111111111", None),
         # Property charges evenly, the odd cent going to the first unit.
         "Property Rates": ("754.27", "0.00", "", None),
         "Interest: Property Rates": ("6.00", "0.00", "", None),
@@ -291,7 +305,11 @@ def test_a_split_draft_saves_and_feeds_each_units_readings(api, linked):
 def test_until_every_meter_is_linked_it_stays_one_unit(api, linked):
     Meter.objects.get(number="CA2").delete()
     draft = upload(api).json()
-    assert [unit["rental_unit"] for unit in draft["units"]] == [None]
+    # One share to split by hand, and the owner's journals.
+    assert [(unit["rental_unit"], unit["owner"]) for unit in draft["units"]] == [
+        (None, False),
+        (None, True),
+    ]
 
 
 def test_two_meters_of_a_kind_on_one_unit_keep_lines_of_their_own(api, linked):

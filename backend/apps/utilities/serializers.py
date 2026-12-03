@@ -45,7 +45,9 @@ class UtilityReadingSerializer(RealmScopedSerializer):
 
 
 class MunicipalChargeSerializer(RealmScopedSerializer):
-    rental_unit_name = serializers.CharField(source="rental_unit.name", read_only=True)
+    """A charge with no rental unit is the owner's."""
+
+    rental_unit_name = serializers.SerializerMethodField()
 
     class Meta:
         model = MunicipalCharge
@@ -62,6 +64,9 @@ class MunicipalChargeSerializer(RealmScopedSerializer):
             "bill",
         ]
         read_only_fields = ["bill"]
+
+    def get_rental_unit_name(self, charge) -> str:
+        return charge.rental_unit.name if charge.rental_unit else "Owner"
 
     def validate_period(self, value):
         return _first_of_month(value)
