@@ -58,7 +58,7 @@ def body(units, **overrides):
     }
 
 
-def test_one_printed_bill_splits_between_units_and_fills_both_tables(api, units):
+def test_at_0004_01_a_bill_splits_between_units_and_fills_both_tables(api, units):
     main, flat = units
     res = api.post(URL, body(units), format="json")
     assert res.status_code == 201, res.json()
@@ -87,7 +87,7 @@ def test_one_printed_bill_splits_between_units_and_fills_both_tables(api, units)
     assert (charge.rental_unit, charge.amount) == (main, Decimal("900.00"))
 
 
-def test_any_number_of_units_can_share_a_bill(api, units, realm):
+def test_at_0004_02_any_number_of_units_share_a_bill(api, units, realm):
     third = RentalUnit.objects.create(realm=realm, name="Third")
     payload = body(units)
     payload["units"].append({"rental_unit": third.id, "lines": [line("water", "5.00")]})
@@ -95,11 +95,11 @@ def test_any_number_of_units_can_share_a_bill(api, units, realm):
     assert UtilityReading.objects.filter(rental_unit=third).count() == 1
 
 
-def test_a_bill_needs_a_unit(api, units):
+def test_at_0004_03_a_bill_needs_a_unit(api, units):
     assert api.post(URL, {**body(units), "units": []}, format="json").status_code == 400
 
 
-def test_a_unit_appears_once_on_a_bill(api, units):
+def test_at_0004_04_a_unit_appears_once_on_a_bill(api, units):
     payload = body(units)
     payload["units"][1]["rental_unit"] = units[0].id
     res = api.post(URL, payload, format="json")
@@ -107,18 +107,18 @@ def test_a_unit_appears_once_on_a_bill(api, units):
     assert "only appear once" in str(res.json())
 
 
-def test_a_bill_needs_an_account_number(api, units):
+def test_at_0004_05_a_bill_needs_an_account_number(api, units):
     assert api.post(URL, body(units, account_number=""), format="json").status_code == 400
 
 
-def test_a_unit_on_a_bill_cannot_be_deleted(api, units):
+def test_at_0004_14_a_unit_on_a_bill_cannot_be_deleted(api, units):
     api.post(URL, body(units), format="json")
     res = api.delete(f"/api/units/{units[0].id}/")
     assert res.status_code == 400
     assert "municipal bills" in res.json()["detail"]
 
 
-def test_two_meters_on_one_unit_add_up_without_a_single_reading(api, units):
+def test_at_0004_08_two_meters_on_a_unit_add_up(api, units):
     payload = body(units)
     payload["units"] = [
         {
@@ -134,7 +134,7 @@ def test_two_meters_on_one_unit_add_up_without_a_single_reading(api, units):
     assert (reading.usage, reading.meter_reading) == (Decimal("27.00"), None)
 
 
-def test_editing_a_bill_updates_rows_in_place_and_drops_stale_ones(api, units):
+def test_at_0004_09_editing_a_bill_updates_its_rows(api, units):
     main, flat = units
     bill = api.post(URL, body(units), format="json").json()
     charge_id = MunicipalCharge.objects.get().id
@@ -162,7 +162,7 @@ def test_editing_a_bill_updates_rows_in_place_and_drops_stale_ones(api, units):
     assert not UtilityReading.objects.filter(rental_unit=flat).exists()
 
 
-def test_a_header_only_edit_keeps_the_units(api, units):
+def test_at_0004_10_a_header_only_edit_keeps_the_units(api, units):
     bill = api.post(URL, body(units), format="json").json()
     res = api.patch(f"{URL}{bill['id']}/", {"notes": "paid"}, format="json")
     assert res.status_code == 200, res.json()
@@ -170,7 +170,7 @@ def test_a_header_only_edit_keeps_the_units(api, units):
     assert UtilityReading.objects.count() == 2
 
 
-def test_deleting_a_bill_removes_only_its_rows(api, units, realm):
+def test_at_0004_11_deleting_a_bill_removes_only_its_rows(api, units, realm):
     main, _ = units
     manual = UtilityReading.objects.create(
         realm=realm, rental_unit=main, kind="electricity", period=date(2026, 1, 1), usage=5
@@ -181,7 +181,7 @@ def test_deleting_a_bill_removes_only_its_rows(api, units, realm):
     assert not MunicipalCharge.objects.exists()
 
 
-def test_a_reading_entered_by_hand_blocks_the_bill_rather_than_being_overwritten(api, units, realm):
+def test_at_0004_12_a_reading_typed_by_hand_is_never_overwritten(api, units, realm):
     main, _ = units
     manual = UtilityReading.objects.create(
         realm=realm, rental_unit=main, kind="water", period=date(2026, 10, 1), usage=5
@@ -195,7 +195,7 @@ def test_a_reading_entered_by_hand_blocks_the_bill_rather_than_being_overwritten
     assert manual.usage == 5
 
 
-def test_rows_from_a_bill_can_only_be_changed_on_the_bill(api, units):
+def test_at_0004_13_a_bills_rows_change_only_on_the_bill(api, units):
     api.post(URL, body(units), format="json")
     reading = UtilityReading.objects.get(kind="water")
     charge = MunicipalCharge.objects.get()
@@ -204,14 +204,14 @@ def test_rows_from_a_bill_can_only_be_changed_on_the_bill(api, units):
     assert api.delete(f"/api/charges/{charge.id}/").status_code == 400
 
 
-def test_one_bill_per_account_and_month(api, units):
+def test_at_0004_06_one_bill_per_account_and_month(api, units):
     assert api.post(URL, body(units), format="json").status_code == 201
     res = api.post(URL, body(units, period="2026-10-02"), format="json")
     assert res.status_code == 400
     assert "already a bill" in str(res.json())
 
 
-def test_usage_is_rejected_on_services_without_a_meter(api, units):
+def test_at_0004_07_usage_only_on_metered_services(api, units):
     payload = body(units)
     payload["units"][0]["lines"] = [line("rates", "10", usage="4")]
     assert api.post(URL, payload, format="json").status_code == 400
@@ -227,7 +227,7 @@ def test_the_list_leaves_out_lines_and_raw_content(api, units):
     assert rows[0]["services"]["Property rates"]["total"] == pytest.approx(900)
 
 
-def test_the_unit_filter_shows_only_that_units_share(api, units):
+def test_at_0004_15_the_unit_filter_shows_that_units_share(api, units):
     main, flat = units
     api.post(URL, body(units), format="json")
     only_main = {**body(units, period="2026-03-01"), "units": body(units)["units"][:1]}
@@ -240,7 +240,7 @@ def test_the_unit_filter_shows_only_that_units_share(api, units):
     assert len(rows[0]["units"]) == 2
 
 
-def test_attachment_round_trip(api, units):
+def test_at_0004_16_the_original_file_is_kept(api, units):
     bill = api.post(URL, body(units), format="json").json()
     url = f"{URL}{bill['id']}/attachment/"
     assert api.get(url).status_code == 404
@@ -263,7 +263,7 @@ def test_attachment_round_trip(api, units):
     assert api.get(f"{URL}{bill['id']}/").json()["attachment"] is None
 
 
-def test_attachment_rejects_other_file_types(api, units):
+def test_at_0004_17_only_pdfs_and_images_are_kept(api, units):
     bill = api.post(URL, body(units), format="json").json()
     upload = SimpleUploadedFile("run.exe", b"MZ")
     res = api.post(f"{URL}{bill['id']}/attachment/", {"file": upload}, format="multipart")
@@ -326,7 +326,7 @@ def custom_body(units, **overrides):
     }
 
 
-def test_the_current_fields_are_the_default_template(api, realm):
+def test_at_0004_18_george_is_the_default_template(api, realm):
     custom_template(realm)
     templates = api.get("/api/bill-templates/").json()
     assert [t["is_default"] for t in templates] == [True, False]
@@ -346,7 +346,7 @@ def test_the_current_fields_are_the_default_template(api, realm):
     assert electricity["allocation"] == {"to": "split"}
 
 
-def test_a_bill_on_a_custom_template_keeps_custom_values_and_routes_by_destination(api, units):
+def test_at_0004_19_a_custom_template_keeps_its_values_and_routes_lines(api, units):
     res = api.post(URL, custom_body(units), format="json")
     assert res.status_code == 201, res.json()
     data = res.json()
@@ -359,31 +359,31 @@ def test_a_bill_on_a_custom_template_keeps_custom_values_and_routes_by_destinati
     assert (charge.category, charge.amount) == ("levy", Decimal("115.00"))
 
 
-def test_required_custom_fields_are_enforced(api, units):
+def test_at_0004_20_required_fields_are_required(api, units):
     assert api.post(URL, custom_body(units, extra={}), format="json").status_code == 400
     payload = custom_body(units)
     payload["units"][0]["lines"][0]["extra"] = {}
     assert api.post(URL, payload, format="json").status_code == 400
 
 
-def test_custom_values_must_match_their_type(api, units):
+def test_at_0004_21_values_must_match_their_type(api, units):
     res = api.post(URL, custom_body(units, extra={"ward": "three"}), format="json")
     assert res.status_code == 400
     assert "Ward" in str(res.json())
 
 
-def test_unknown_custom_values_are_dropped(api, units):
+def test_at_0004_22_unknown_values_are_dropped(api, units):
     res = api.post(URL, custom_body(units, extra={"ward": "3", "nope": "x"}), format="json")
     assert res.json()["extra"] == {"ward": "3"}
 
 
-def test_a_line_must_use_a_section_of_its_template(api, units):
+def test_at_0004_23_a_line_uses_a_section_of_its_template(api, units):
     payload = custom_body(units)
     payload["units"][0]["lines"] = [line("water", "1")]
     assert api.post(URL, payload, format="json").status_code == 400
 
 
-def test_editing_a_template_leaves_logged_bills_alone(api, units):
+def test_at_0004_24_editing_a_template_leaves_logged_bills_alone(api, units):
     bill = api.post(URL, custom_body(units), format="json").json()
     template = BillTemplate.objects.get(pk=bill["template"])
     changed = custom_definition()
@@ -405,7 +405,7 @@ def test_editing_a_template_leaves_logged_bills_alone(api, units):
     assert res.status_code == 200, res.json()
 
 
-def test_a_bill_cannot_change_template_after_logging(api, units, realm):
+def test_at_0004_25_a_bill_keeps_its_template(api, units, realm):
     bill = api.post(URL, body(units), format="json").json()
     other = custom_template(realm)
     res = api.patch(f"{URL}{bill['id']}/", {"template": other.id}, format="json")
@@ -413,7 +413,7 @@ def test_a_bill_cannot_change_template_after_logging(api, units, realm):
     assert res.json()["template"] == bill["template"]
 
 
-def test_deleting_a_template_keeps_its_bills(api, units):
+def test_at_0004_26_deleting_a_template_keeps_its_bills(api, units):
     bill = api.post(URL, custom_body(units), format="json").json()
     assert api.delete(f"/api/bill-templates/{bill['template']}/").status_code == 204
     detail = api.get(f"{URL}{bill['id']}/").json()
@@ -422,12 +422,12 @@ def test_deleting_a_template_keeps_its_bills(api, units):
     assert detail["units"][0]["lines"][0]["extra"] == {"zone": "B"}
 
 
-def test_the_default_template_cannot_be_deleted(api):
+def test_at_0004_27_the_default_template_cannot_be_deleted(api):
     default = BillTemplate.objects.get(is_default=True)
     assert api.delete(f"/api/bill-templates/{default.id}/").status_code == 400
 
 
-def test_making_a_template_default_replaces_the_old_one(api):
+def test_at_0004_28_one_default_template_at_a_time(api):
     old = BillTemplate.objects.get(is_default=True)
     res = api.post(
         "/api/bill-templates/",
@@ -452,7 +452,7 @@ def test_making_a_template_default_replaces_the_old_one(api):
         lambda d: d["sections"][0].__setitem__("destination", "somewhere"),
     ],
 )
-def test_broken_template_definitions_are_rejected(api, change):
+def test_at_0004_29_broken_templates_are_refused(api, change):
     definition = custom_definition()
     change(definition)
     res = api.post("/api/bill-templates/", {"name": "Bad", "definition": definition}, format="json")
@@ -463,7 +463,7 @@ def owner_share(*lines):
     return {"owner": True, "rental_unit": None, "lines": list(lines)}
 
 
-def test_the_owner_has_a_share_of_its_own(api, units):
+def test_at_0012_01_the_owner_has_a_share_of_its_own(api, units):
     data = body(units, stated_total="2059.98")
     data["units"].append(owner_share(line("rates", "1000.00", description="Owner's rates")))
     res = api.post(URL, data, format="json")
@@ -488,7 +488,7 @@ def test_the_owner_has_a_share_of_its_own(api, units):
         ([{"rental_unit": None, "lines": []}], "Pick a unit"),
     ],
 )
-def test_owner_shares_are_checked(api, units, shares, message):
+def test_at_0012_02_owner_shares_are_checked(api, units, shares, message):
     for share in shares:
         if share["rental_unit"] == "main":
             share["rental_unit"] = units[0].id
@@ -499,7 +499,7 @@ def test_owner_shares_are_checked(api, units, shares, message):
     assert message in str(res.json())
 
 
-def test_journals_are_counted_apart_from_the_months_charges(api, units):
+def test_at_0012_16_journals_are_counted_apart_from_the_month(api, units):
     data = body(units)
     data["units"].append(
         owner_share(line("water", "4892.00", charge_type="journal", charged_on="2026-11-11"))
@@ -517,7 +517,7 @@ def test_journals_are_counted_apart_from_the_months_charges(api, units):
     assert UtilityReading.objects.get(kind="water").cost == Decimal("138.00")
 
 
-def test_templates_say_where_charges_go(api, units):
+def test_at_0012_03_templates_say_where_charges_go(api, units):
     definition = custom_definition()
     definition["sections"][0]["allocation"] = {"to": "unit", "rental_unit": units[1].id}
     definition["sections"][0]["items"][0]["allocation"] = {"to": "owner", "rental_unit": 5}
@@ -537,7 +537,7 @@ def test_templates_say_where_charges_go(api, units):
     "allocation",
     [{"to": "unit"}, {"to": "unit", "rental_unit": 999999}, {"to": "landlord"}],
 )
-def test_broken_allocations_are_rejected(api, allocation):
+def test_at_0012_04_broken_allocations_are_refused(api, allocation):
     definition = custom_definition()
     definition["sections"][0]["allocation"] = allocation
     res = api.post("/api/bill-templates/", {"name": "Bad", "definition": definition}, format="json")

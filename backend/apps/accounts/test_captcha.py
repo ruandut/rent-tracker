@@ -66,7 +66,7 @@ def login(payload=None, password="pw", client=None):
 # --- challenge -----------------------------------------------------------------------------
 
 
-def test_challenge_is_public_uncached_and_carries_its_issue_time(db):
+def test_at_0007_01_a_challenge_is_public_and_fresh(db):
     res = APIClient().get(CHALLENGE)
     assert res.status_code == 200
     data = res.json()
@@ -88,25 +88,25 @@ def test_challenge_only_answers_get(db):
 # --- login ---------------------------------------------------------------------------------
 
 
-def test_login_with_a_solved_captcha(user, later):
+def test_at_0007_02_signing_in_with_a_solved_captcha(user, later):
     res = login(solve())
     assert res.status_code == 200, res.json()
     assert {"access", "refresh"} <= res.json().keys()
 
 
-def test_login_needs_the_captcha(user, later):
+def test_at_0007_03_signing_in_needs_the_captcha(user, later):
     res = login()
     assert res.status_code == 400
     assert res.json() == {"altcha": ["Complete the captcha first."]}
 
 
-def test_captcha_is_checked_before_the_password(user, later):
+def test_at_0007_04_the_captcha_is_checked_before_the_password(user, later):
     # A wrong password with no captcha says nothing about the password.
     assert login(password="wrong").json() == {"altcha": ["Complete the captcha first."]}
     assert login(solve(), password="wrong").status_code == 401
 
 
-def test_a_solved_captcha_works_once(user, later):
+def test_at_0007_05_a_solved_captcha_works_once(user, later):
     payload = solve()
     assert login(payload, password="wrong").status_code == 401
     res = login(payload)
@@ -114,7 +114,7 @@ def test_a_solved_captcha_works_once(user, later):
     assert res.json() == {"altcha": ["Challenge has already been used."]}
 
 
-def test_solving_faster_than_the_minimum_is_rejected(user):
+def test_at_0007_06_solving_too_fast_is_refused(user):
     payload = solve()
     res = login(payload)
     assert res.status_code == 400
@@ -126,7 +126,7 @@ def test_solving_faster_than_the_minimum_is_rejected(user):
         assert login(payload).json() == {"altcha": ["Challenge has already been used."]}
 
 
-def test_the_issue_time_cannot_be_backdated(user, later):
+def test_at_0007_07_the_issue_time_cannot_be_backdated(user, later):
     data = APIClient().get(CHALLENGE).json()
     backdated = data["salt"].replace("issued=", "issued=1")
     res = login(solve(salt=backdated))
@@ -134,7 +134,7 @@ def test_the_issue_time_cannot_be_backdated(user, later):
     assert res.json() == {"altcha": ["Invalid CAPTCHA token."]}
 
 
-def test_a_challenge_signed_with_another_key_is_rejected(user, later, settings):
+def test_at_0007_08_a_forged_challenge_is_refused(user, later, settings):
     settings.ALTCHA_HMAC_KEY = "someone-elses-key"
     payload = solve()
     settings.ALTCHA_HMAC_KEY = "the-real-key"
@@ -156,7 +156,7 @@ def test_junk_payloads_are_rejected(user, later, junk):
     assert login(junk).status_code == 400
 
 
-def test_captcha_enabled_false_skips_it(user, settings):
+def test_at_0007_11_the_captcha_can_be_switched_off(user, settings):
     settings.ALTCHA_VERIFICATION_ENABLED = False
     assert login().status_code == 200
 
@@ -164,7 +164,7 @@ def test_captcha_enabled_false_skips_it(user, settings):
 # --- register ------------------------------------------------------------------------------
 
 
-def test_register_needs_the_captcha(api, realm, later):
+def test_at_0007_09_registering_needs_the_captcha(api, realm, later):
     api.post(f"/api/realms/{realm.id}/invitations/", {"email": "fresh@example.com"})
     body = {
         "invite": str(RealmInvitation.objects.get().token),
@@ -193,7 +193,7 @@ def test_admin_login_page_shows_the_widget(db, client):
     assert "/static/altcha/altcha.min.js" in html
 
 
-def test_admin_login_needs_the_captcha(staff, client, later):
+def test_at_0007_10_the_admin_login_needs_the_captcha(staff, client, later):
     res = client.post("/admin/login/", {"username": "boss", "password": "pw"})
     assert res.status_code == 200
     assert "Complete the captcha first." in res.content.decode()
@@ -207,14 +207,14 @@ def test_admin_login_needs_the_captcha(staff, client, later):
 # --- rate limits ---------------------------------------------------------------------------
 
 
-def test_the_cache_is_shared_through_postgres(db):
+def test_at_0007_15_limits_are_shared_through_postgres(db):
     # Rate limits and used challenges must hold across gunicorn workers.
     assert type(caches["default"]).__name__ == "DatabaseCache"
     cache.set("probe", 1)
     assert cache.get("probe") == 1
 
 
-def test_login_is_limited_per_ip(user, settings, monkeypatch):
+def test_at_0007_12_sign_in_is_limited_per_address(user, settings, monkeypatch):
     settings.ALTCHA_VERIFICATION_ENABLED = False
     _rate(monkeypatch, auth="3/min")
     codes = [login(password="wrong").status_code for _ in range(4)]
@@ -226,12 +226,12 @@ def test_login_is_limited_per_ip(user, settings, monkeypatch):
     assert login(client=spoofed).status_code == 429
 
 
-def test_signed_in_requests_are_limited_per_account(api, monkeypatch):
+def test_at_0007_13_signed_in_requests_are_limited_per_account(api, monkeypatch):
     _rate(monkeypatch, user="2/min")
     assert [api.get("/api/units/").status_code for _ in range(3)] == [200, 200, 429]
 
 
-def test_anonymous_requests_are_limited_per_ip(db, monkeypatch):
+def test_at_0007_14_signed_out_requests_are_limited_per_address(db, monkeypatch):
     _rate(monkeypatch, anon="2/min")
     # Public routes only: DRF checks permissions first, so a protected one 401s before this.
     refresh = {"refresh": "not-a-token"}
@@ -267,11 +267,11 @@ def _assert_hardened(res):
     assert "camera=()" in res["Permissions-Policy"]
 
 
-def test_api_responses_carry_the_security_headers(db, client):
+def test_at_0007_16_api_responses_carry_security_headers(db, client):
     _assert_hardened(client.get("/api/health/"))
 
 
-def test_the_spa_carries_the_security_headers(db, client, settings, tmp_path):
+def test_at_0007_17_app_pages_carry_security_headers(db, client, settings, tmp_path):
     from django.urls import clear_url_caches
 
     import config.urls
@@ -293,7 +293,7 @@ def test_the_spa_carries_the_security_headers(db, client, settings, tmp_path):
         clear_url_caches()
 
 
-def test_https_mode_hardens_cookies_and_sends_hsts(db, client, settings):
+def test_at_0007_18_https_mode_hardens_cookies_and_sends_hsts(db, client, settings):
     settings.SECURE_HSTS_SECONDS = 31536000
     res = client.get("/api/health/", secure=True)
     assert res["Strict-Transport-Security"].startswith("max-age=31536000")

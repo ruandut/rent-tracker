@@ -60,14 +60,14 @@ def failed(draft):
 
 
 @pytest.mark.parametrize(("text", "name"), [(TAX, TAX_INVOICE), (DETAILED, DETAILED_STATEMENT)])
-def test_the_format_is_told_from_the_text(text, name):
+def test_at_0012_05_the_format_is_told_from_the_text(text, name):
     draft = read_bill(text, GEORGE)
     assert draft["format"] == name
     assert failed(draft) == []
 
 
 @BOTH
-def test_both_formats_read_the_same_header(text):
+def test_at_0012_06_both_formats_read_the_same_header(text):
     assert read_bill(text, GEORGE)["values"] == {
         "account_number": "000000001234",
         "invoice_number": "202611/000000001234",
@@ -80,7 +80,7 @@ def test_both_formats_read_the_same_header(text):
 
 
 @BOTH
-def test_water_is_charged_to_each_meter(text):
+def test_at_0012_07_water_is_charged_to_each_meter(text):
     """The detailed statement prints these per meter; the tax invoice's tariff bands trace back
     to the same figures, to the cent."""
     lines = [line for s in read_bill(text, GEORGE, OWNERS)["units"] for line in s["lines"]]
@@ -97,7 +97,7 @@ def test_water_is_charged_to_each_meter(text):
 
 
 @BOTH
-def test_electricity_is_the_40_amp_meters(text):
+def test_at_0012_08_electricity_is_the_40_amp_meters(text):
     lines = [line for s in read_bill(text, GEORGE, OWNERS)["units"] for line in s["lines"]]
     electricity = [
         line
@@ -110,7 +110,7 @@ def test_electricity_is_the_40_amp_meters(text):
 
 
 @BOTH
-def test_both_formats_split_the_bill_the_same_way(text):
+def test_at_0012_09_both_formats_split_the_same_way(text):
     draft = read_bill(text, ruans_layout(), OWNERS)
     assert [(s["rental_unit"], s["owner"]) for s in draft["units"]] == [
         (HOUSE, False),
@@ -130,7 +130,7 @@ def test_both_formats_split_the_bill_the_same_way(text):
     assert failed(draft) == []
 
 
-def test_the_detailed_statement_itemises_rebates_and_journals():
+def test_at_0012_10_the_detailed_statement_itemises_rebates_and_journals():
     owner = share(read_bill(DETAILED, ruans_layout(), OWNERS), owner=True)["lines"]
     rates = [
         (line["charge_type"], line["description"], line["amount_excl"])
@@ -151,7 +151,7 @@ def test_the_detailed_statement_itemises_rebates_and_journals():
     )
 
 
-def test_the_tax_invoices_journals_split_out_their_vat():
+def test_at_0012_11_the_tax_invoices_journals_split_out_vat():
     owner = share(read_bill(TAX, ruans_layout(), OWNERS), owner=True)["lines"]
     journals = {
         line["description"]: (line["amount_excl"], line["vat"])
@@ -168,7 +168,7 @@ def test_the_tax_invoices_journals_split_out_their_vat():
     }
 
 
-def test_water_that_doesnt_trace_to_meters_is_split_by_kl_instead():
+def test_at_0012_12_untraceable_water_is_split_by_kl():
     broken = TAX.replace("R 75.12         R 11.27", "R 75.00         R 11.27")
     draft = read_bill(broken, GEORGE, OWNERS)
     assert any("Couldn't trace water to each meter" in label for label in failed(draft))
@@ -183,14 +183,14 @@ def test_water_that_doesnt_trace_to_meters_is_split_by_kl_instead():
     assert metered == {"WM1001": "209.56", "WM2002": "1187.52"}
 
 
-def test_a_detailed_statement_that_doesnt_add_up_fails_its_checks():
+def test_at_0012_13_a_statement_that_doesnt_add_up_fails():
     draft = read_bill(DETAILED.replace("R 1,638.50", "R 1,638.00", 1), GEORGE)
     labels = failed(draft)
     assert any("excl plus VAT" in label for label in labels)
     assert any("sub total of: Property Rates" in label for label in labels)
 
 
-def test_one_unit_gets_what_its_allocation_names():
+def test_at_0012_17_one_unit_gets_what_its_allocation_names():
     layout = ruans_layout()
     refuse = next(s for s in layout["sections"] if s["key"] == "refuse")
     refuse["allocation"] = {"to": "unit", "rental_unit": FLAT}
@@ -204,7 +204,7 @@ def test_one_unit_gets_what_its_allocation_names():
     assert refuse_lines == [(FLAT, "680.02")]
 
 
-def test_an_allocation_to_a_unit_thats_gone_splits_instead():
+def test_at_0012_18_a_gone_unit_splits_instead():
     layout = ruans_layout()
     next(s for s in layout["sections"] if s["key"] == "refuse")["allocation"] = {
         "to": "unit",
@@ -221,7 +221,7 @@ def test_an_allocation_to_a_unit_thats_gone_splits_instead():
     assert refuse == ["340.01", "340.01"]
 
 
-def test_an_item_overrides_its_section():
+def test_at_0012_19_an_item_overrides_its_section():
     layout = deepcopy(GEORGE)
     water_section = next(s for s in layout["sections"] if s["key"] == "water")
     free = next(i for i in water_section["items"] if i["charge_type"] == "rebate")
@@ -234,7 +234,7 @@ def test_an_item_overrides_its_section():
     }
 
 
-def test_journals_can_be_sent_elsewhere_by_an_item():
+def test_at_0012_20_journals_can_go_elsewhere():
     layout = deepcopy(GEORGE)
     rates = next(s for s in layout["sections"] if s["key"] == "rates")
     rates["items"].append(
@@ -267,7 +267,7 @@ def linked(realm):
     return house, flat, template
 
 
-def test_a_detailed_statement_uploads_and_saves_with_the_owners_share(api, linked):
+def test_at_0012_14_a_detailed_statement_saves_with_the_owners_share(api, linked):
     house, flat, template = linked
     file = SimpleUploadedFile("statement.pdf", bill_pdf(DETAILED))
     res = api.post(
@@ -307,7 +307,7 @@ def test_a_detailed_statement_uploads_and_saves_with_the_owners_share(api, linke
     }
 
 
-def test_water_usage_stays_with_the_unit_when_the_owner_pays(api, linked):
+def test_at_0012_21_usage_stays_with_the_unit_when_the_owner_pays(api, linked):
     house, flat, template = linked
     layout = ruans_layout()
     next(s for s in layout["sections"] if s["key"] == "water")["allocation"] = {"to": "owner"}

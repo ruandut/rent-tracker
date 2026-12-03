@@ -90,7 +90,7 @@ def failed(draft):
     return [check["label"] for check in draft["checks"] if not check["ok"]]
 
 
-def test_reads_the_header_and_totals(api):
+def test_at_0011_01_the_header_and_totals_are_read(api):
     res = upload(api)
     assert res.status_code == 200, res.json()
     draft = res.json()
@@ -110,7 +110,7 @@ def test_reads_the_header_and_totals(api):
     assert "Sample Street" in draft["raw_text"]
 
 
-def test_each_service_lands_in_its_templates_section(api):
+def test_at_0011_02_each_service_lands_in_its_section(api):
     lines = upload(api).json()["units"][0]["lines"]
     assert [(line["section"], line["charge_type"], line["description"]) for line in lines] == [
         ("electricity", "basic", "Electricity Basic"),
@@ -133,7 +133,7 @@ def test_each_service_lands_in_its_templates_section(api):
     assert (second["reading_from"], second["reading_to"]) == ("2026-09-30", "2026-11-15")
 
 
-def test_journals_go_on_the_owners_share(api):
+def test_at_0012_15_journals_go_to_the_owner(api):
     draft = upload(api).json()
     owner = next(unit for unit in draft["units"] if unit["owner"])
     assert owner["rental_unit"] is None
@@ -148,7 +148,7 @@ def test_journals_go_on_the_owners_share(api):
     ]
 
 
-def test_a_single_meter_goes_on_the_metered_line():
+def test_at_0011_03_a_single_meters_reading_goes_on_its_line():
     text = "\n".join(line for line in STATEMENT.splitlines() if "CA2" not in line)
     text = text.replace("Levy Estimate", "").replace(
         "     Water     30/09/2026              15/11/2026         1\n", ""
@@ -159,13 +159,13 @@ def test_a_single_meter_goes_on_the_metered_line():
     assert not any(line["description"].startswith("Meter ") for line in lines)
 
 
-def test_a_misread_number_fails_a_check():
+def test_at_0011_04_a_misread_number_fails_a_check():
     draft = read_bill(STATEMENT.replace("R 324.18", "R 324.10"), GEORGE)
     assert any("billed column" in label for label in failed(draft))
     assert any("Water Basic" in label for label in failed(draft))
 
 
-def test_services_without_a_section_are_noted_and_fail_the_total():
+def test_at_0011_05_a_service_with_no_section_is_flagged():
     layout = deepcopy(GEORGE)
     layout["sections"] = [s for s in layout["sections"] if s["key"] not in ("rates", "other")]
     draft = read_bill(STATEMENT, layout)
@@ -174,7 +174,7 @@ def test_services_without_a_section_are_noted_and_fail_the_total():
     assert any("some charges have nowhere to go" in label for label in failed(draft))
 
 
-def test_the_existing_bill_for_that_month_is_pointed_out(api, realm):
+def test_at_0011_06_an_existing_bill_for_the_month_is_pointed_out(api, realm):
     template = BillTemplate.objects.get(is_default=True)
     draft = upload(api).json()
     unit = RentalUnit.objects.create(realm=realm, name="Main")
@@ -197,18 +197,18 @@ def test_the_existing_bill_for_that_month_is_pointed_out(api, realm):
         (bill_pdf("Total due    R 10.00"), "bill.pdf", "services table"),
     ],
 )
-def test_files_that_arent_readable_bills_are_refused(api, data, name, message):
+def test_at_0011_07_other_files_are_refused(api, data, name, message):
     res = upload(api, data, name)
     assert res.status_code == 400
     assert message in res.json()["file"][0]
 
 
-def test_scanned_pdfs_raise_read_error():
+def test_at_0011_08_a_scan_without_text_is_refused():
     with pytest.raises(ReadError):
         extract_text(bill_pdf("No amounts here"))
 
 
-def test_a_draft_saves_as_is_and_feeds_the_readings(api, realm):
+def test_at_0011_09_a_draft_saves_as_is(api, realm):
     template = BillTemplate.objects.get(is_default=True)
     draft = upload(api).json()
     unit = RentalUnit.objects.create(realm=realm, name="Main")
@@ -226,7 +226,7 @@ def test_a_draft_saves_as_is_and_feeds_the_readings(api, realm):
     assert (water.usage, water.cost) == (Decimal("60.00"), Decimal("1979.44"))
 
 
-def test_every_meter_is_listed_with_its_unit_once_linked(api):
+def test_at_0011_10_every_meter_is_listed_with_its_unit(api):
     meters = upload(api).json()["meters"]
     assert [(m["kind"], m["number"], m["prepaid"], m["connection"]) for m in meters] == [
         ("water", "BX1", False, ""),
@@ -259,7 +259,7 @@ def _amounts(unit):
     }
 
 
-def test_linked_meters_split_the_bill_between_their_units(api, linked):
+def test_at_0011_11_linked_meters_split_the_bill(api, linked):
     house, flat = linked
     draft = upload(api).json()
     assert [unit["rental_unit"] for unit in draft["units"]] == [house.id, flat.id, None]
@@ -283,7 +283,7 @@ def test_linked_meters_split_the_bill_between_their_units(api, linked):
     assert {m["rental_unit"] for m in draft["meters"]} == {house.id, flat.id}
 
 
-def test_a_split_draft_saves_and_feeds_each_units_readings(api, linked):
+def test_at_0011_12_a_split_draft_feeds_each_units_readings(api, linked):
     house, flat = linked
     draft = upload(api).json()
     body = {
@@ -302,7 +302,7 @@ def test_a_split_draft_saves_and_feeds_each_units_readings(api, linked):
     assert usage == {house: Decimal("9.00"), flat: Decimal("51.00")}
 
 
-def test_until_every_meter_is_linked_it_stays_one_unit(api, linked):
+def test_at_0011_13_until_every_meter_is_linked_it_stays_one_share(api, linked):
     Meter.objects.get(number="CA2").delete()
     draft = upload(api).json()
     # One share to split by hand, and the owner's journals.
@@ -312,7 +312,7 @@ def test_until_every_meter_is_linked_it_stays_one_unit(api, linked):
     ]
 
 
-def test_two_meters_of_a_kind_on_one_unit_keep_lines_of_their_own(api, linked):
+def test_at_0011_14_two_meters_on_a_unit_keep_their_own_lines(api, linked):
     house, _flat = linked
     Meter.objects.filter(number="CA2").update(rental_unit=house)
     draft = upload(api).json()
@@ -330,7 +330,7 @@ def test_two_meters_of_a_kind_on_one_unit_keep_lines_of_their_own(api, linked):
         ("1397.08", [9, 51], ["209.56", "1187.52"]),
     ],
 )
-def test_shares_add_up_to_the_cent(amount, weights, shares):
+def test_at_0011_15_shares_add_up_to_the_cent(amount, weights, shares):
     split = allocate(Decimal(amount), [Decimal(w) for w in weights])
     assert [str(share) for share in split] == shares
     assert sum(split) == Decimal(amount)
