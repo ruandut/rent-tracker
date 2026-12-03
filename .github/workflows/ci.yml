@@ -1,8 +1,9 @@
 name: CI
 
-# Two jobs, run side by side: `lint` (ruff, the frontend's lint, formatting and types, and the
-# Dockerfile's lint) and `test` (pytest against Postgres 18). Their names are the checks main's
-# ruleset requires, so rename them only together with it.
+# Jobs, run side by side: `lint` (ruff, the frontend's lint, formatting and types, and the
+# Dockerfile's lint), `test` (pytest against Postgres 18) and, on pull requests, `source` (only
+# `dev` may go into `main`). Their names are the checks the "Protect main" and "Protect dev"
+# rulesets require, so rename them only together with those.
 
 on:
   push:
@@ -17,6 +18,24 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  source:
+    name: source
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Only dev goes into main
+        env:
+          BASE: ${{ github.base_ref }}
+          HEAD: ${{ github.head_ref }}
+          SAME_REPO: ${{ github.event.pull_request.head.repo.full_name == github.repository }}
+        run: |
+          if [ "$BASE" = "main" ] && { [ "$HEAD" != "dev" ] || [ "$SAME_REPO" != "true" ]; }; then
+            echo "::error::Only this repository's dev branch can be merged into main (this is $HEAD)."
+            exit 1
+          fi
+          echo "Into $BASE from $HEAD: allowed."
+
   lint:
     name: lint
     runs-on: ubuntu-latest
