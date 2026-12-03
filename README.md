@@ -281,3 +281,7 @@ on a server by pinning it. Never move or delete a published `v*` tag or image ve
   running, and if it was down they send once rather than catching up. Passwords and bot tokens are
   encrypted using `DJANGO_SECRET_KEY`. Telegram bots can't message phone numbers, so they need a
   chat ID from someone who has pressed Start on the bot.
+
+## License
+
+[MIT](LICENSE).
