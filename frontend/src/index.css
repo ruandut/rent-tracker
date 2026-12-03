@@ -146,3 +146,13 @@
     background-size: 1rem;
   }
 }
+
+/* The sign-in walkthrough's progress bar, filling over the time a screen is shown. */
+@keyframes walkthrough-progress {
+  from {
+    width: 0;
+  }
+  to {
+    width: 100%;
+  }
+}
