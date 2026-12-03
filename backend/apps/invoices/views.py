@@ -1,5 +1,7 @@
 from django.db import transaction
+from django.http import HttpResponse
 from django.shortcuts import get_object_or_404
+from django.utils.http import content_disposition_header
 from rest_framework import status
 from rest_framework.decorators import action, api_view
 from rest_framework.exceptions import MethodNotAllowed, ValidationError
@@ -9,8 +11,9 @@ from apps.bills.models import Bill
 from apps.core.filters import RangeFilter
 from apps.realms.access import RealmScopedViewSet
 
-from .models import Invoice
-from .serializers import InvoiceSerializer, PaySerializer
+from .models import Invoice, InvoiceTemplate
+from .pdf import render_invoice
+from .serializers import InvoiceSerializer, InvoiceTemplateSerializer, PaySerializer
 from .services import sync_invoices
 
 
@@ -55,7 +58,19 @@ class InvoiceViewSet(RealmScopedViewSet):
         payment = PaySerializer(invoice, data=request.data, context=self.get_serializer_context())
         payment.is_valid(raise_exception=True)
         payment.save()
-        return Response(InvoiceSerializer(invoice).data)
+        return Response(InvoiceSerializer(invoice, context={}).data)
+
+    @action(detail=True, methods=["get"])
+    def pdf(self, request, pk=None):
+        """The invoice as a PDF to send: its lines, totals and where to pay."""
+        invoice = self.get_object()
+        template = InvoiceTemplate.for_invoice(invoice)
+        filename = f"Invoice {invoice.number} {invoice.party}.pdf"
+        return HttpResponse(
+            render_invoice(invoice, template),
+            content_type="application/pdf",
+            headers={"Content-Disposition": content_disposition_header(True, filename)},
+        )
 
     @action(detail=True, methods=["post"])
     def unpay(self, request, pk=None):
@@ -73,3 +88,22 @@ def create_for_bill(request, pk):
     with transaction.atomic():
         invoices = sync_invoices(bill)
     return Response(InvoiceSerializer(invoices, many=True).data, status=status.HTTP_201_CREATED)
+
+
+class InvoiceTemplateViewSet(RealmScopedViewSet):
+    """What each unit's invoices say about who they're from and where to pay."""
+
+    serializer_class = InvoiceTemplateSerializer
+    queryset = InvoiceTemplate.objects.prefetch_related("rental_units")
+
+    def list(self, request, *args, **kwargs):
+        # Every realm has a default, made on first look for realms that predate templates.
+        InvoiceTemplate.default_for(request.realm)
+        return super().list(request, *args, **kwargs)
+
+    def perform_destroy(self, instance):
+        if instance.is_default:
+            raise ValidationError(
+                {"detail": "This is the default template. Make another one the default first."}
+            )
+        instance.delete()

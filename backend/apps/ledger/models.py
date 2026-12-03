@@ -17,6 +17,9 @@ ZERO = Decimal("0.00")
 class RentalUnit(TenantModel):
     name = models.CharField(max_length=100)
     address = models.CharField(max_length=255, blank=True)
+    # Who the unit's invoices are made out to.
+    tenant_name = models.CharField(max_length=150, blank=True)
+    tenant_email = models.EmailField(blank=True)
     notes = models.TextField(blank=True)
     is_active = models.BooleanField(default=True)
     created_at = models.DateTimeField(auto_now_add=True)
@@ -46,6 +49,10 @@ class PaymentMethod(TenantModel):
     kind = models.CharField(max_length=20, choices=Kind.choices, default=Kind.BANK_ACCOUNT)
     institution = models.CharField(max_length=100, blank=True)
     last4 = models.CharField("last 4 digits", max_length=4, blank=True)
+    # Optional: for bank accounts tenants pay into, so invoice templates can be filled from them.
+    account_holder = models.CharField(max_length=150, blank=True)
+    account_number = models.CharField(max_length=50, blank=True)
+    branch_code = models.CharField(max_length=20, blank=True)
     # Balance on the day you started tracking; the running balance adds transactions to it.
     opening_balance = models.DecimalField(max_digits=12, decimal_places=2, default=ZERO)
     is_active = models.BooleanField(default=True)

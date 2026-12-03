@@ -18,6 +18,7 @@ import { Route as AppBillsIndexRouteImport } from './routes/_app/bills/index'
 import { Route as AppBillsBillIdRouteImport } from './routes/_app/bills/$billId'
 import { Route as AppBillsNewRouteImport } from './routes/_app/bills/new'
 import { Route as AppChargesIndexRouteImport } from './routes/_app/charges/index'
+import { Route as AppInvoiceTemplatesIndexRouteImport } from './routes/_app/invoice-templates/index'
 import { Route as AppInvoicesIndexRouteImport } from './routes/_app/invoices/index'
 import { Route as AppMetersIndexRouteImport } from './routes/_app/meters/index'
 import { Route as AppPaymentMethodsIndexRouteImport } from './routes/_app/payment-methods/index'
@@ -77,6 +78,12 @@ const AppChargesIndexRoute = AppChargesIndexRouteImport.update({
   path: '/charges/',
   getParentRoute: () => AppRoute,
 } as any)
+const AppInvoiceTemplatesIndexRoute =
+  AppInvoiceTemplatesIndexRouteImport.update({
+    id: '/invoice-templates/',
+    path: '/invoice-templates/',
+    getParentRoute: () => AppRoute,
+  } as any)
 const AppInvoicesIndexRoute = AppInvoicesIndexRouteImport.update({
   id: '/invoices/',
   path: '/invoices/',
@@ -160,6 +167,7 @@ export interface FileRoutesByFullPath {
   '/beneficiaries/': typeof AppBeneficiariesIndexRoute
   '/bills/': typeof AppBillsIndexRoute
   '/charges/': typeof AppChargesIndexRoute
+  '/invoice-templates/': typeof AppInvoiceTemplatesIndexRoute
   '/invoices/': typeof AppInvoicesIndexRoute
   '/meters/': typeof AppMetersIndexRoute
   '/payment-methods/': typeof AppPaymentMethodsIndexRoute
@@ -184,6 +192,7 @@ export interface FileRoutesByTo {
   '/beneficiaries': typeof AppBeneficiariesIndexRoute
   '/bills': typeof AppBillsIndexRoute
   '/charges': typeof AppChargesIndexRoute
+  '/invoice-templates': typeof AppInvoiceTemplatesIndexRoute
   '/invoices': typeof AppInvoicesIndexRoute
   '/meters': typeof AppMetersIndexRoute
   '/payment-methods': typeof AppPaymentMethodsIndexRoute
@@ -210,6 +219,7 @@ export interface FileRoutesById {
   '/_app/beneficiaries/': typeof AppBeneficiariesIndexRoute
   '/_app/bills/': typeof AppBillsIndexRoute
   '/_app/charges/': typeof AppChargesIndexRoute
+  '/_app/invoice-templates/': typeof AppInvoiceTemplatesIndexRoute
   '/_app/invoices/': typeof AppInvoicesIndexRoute
   '/_app/meters/': typeof AppMetersIndexRoute
   '/_app/payment-methods/': typeof AppPaymentMethodsIndexRoute
@@ -236,6 +246,7 @@ export interface FileRouteTypes {
     | '/beneficiaries/'
     | '/bills/'
     | '/charges/'
+    | '/invoice-templates/'
     | '/invoices/'
     | '/meters/'
     | '/payment-methods/'
@@ -260,6 +271,7 @@ export interface FileRouteTypes {
     | '/beneficiaries'
     | '/bills'
     | '/charges'
+    | '/invoice-templates'
     | '/invoices'
     | '/meters'
     | '/payment-methods'
@@ -285,6 +297,7 @@ export interface FileRouteTypes {
     | '/_app/beneficiaries/'
     | '/_app/bills/'
     | '/_app/charges/'
+    | '/_app/invoice-templates/'
     | '/_app/invoices/'
     | '/_app/meters/'
     | '/_app/payment-methods/'
@@ -367,6 +380,13 @@ declare module '@tanstack/react-router' {
       path: '/charges'
       fullPath: '/charges/'
       preLoaderRoute: typeof AppChargesIndexRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/invoice-templates/': {
+      id: '/_app/invoice-templates/'
+      path: '/invoice-templates'
+      fullPath: '/invoice-templates/'
+      preLoaderRoute: typeof AppInvoiceTemplatesIndexRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/invoices/': {
@@ -480,6 +500,7 @@ interface AppRouteChildren {
   AppBeneficiariesIndexRoute: typeof AppBeneficiariesIndexRoute
   AppBillsIndexRoute: typeof AppBillsIndexRoute
   AppChargesIndexRoute: typeof AppChargesIndexRoute
+  AppInvoiceTemplatesIndexRoute: typeof AppInvoiceTemplatesIndexRoute
   AppInvoicesIndexRoute: typeof AppInvoicesIndexRoute
   AppMetersIndexRoute: typeof AppMetersIndexRoute
   AppPaymentMethodsIndexRoute: typeof AppPaymentMethodsIndexRoute
@@ -503,6 +524,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppBeneficiariesIndexRoute: AppBeneficiariesIndexRoute,
   AppBillsIndexRoute: AppBillsIndexRoute,
   AppChargesIndexRoute: AppChargesIndexRoute,
+  AppInvoiceTemplatesIndexRoute: AppInvoiceTemplatesIndexRoute,
   AppInvoicesIndexRoute: AppInvoicesIndexRoute,
   AppMetersIndexRoute: AppMetersIndexRoute,
   AppPaymentMethodsIndexRoute: AppPaymentMethodsIndexRoute,

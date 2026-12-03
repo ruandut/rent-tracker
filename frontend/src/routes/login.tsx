@@ -1,6 +1,6 @@
 import { useMutation } from "@tanstack/react-query";
 import { createFileRoute, redirect, useNavigate } from "@tanstack/react-router";
-import { Home, KeyRound } from "lucide-react";
+import { ArrowDown, Home, KeyRound } from "lucide-react";
 import { useRef, useState } from "react";
 
 import { Altcha, type AltchaHandle } from "@/components/altcha";
@@ -9,6 +9,7 @@ import { ThemeToggle } from "@/components/theme-toggle";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { Walkthrough } from "@/features/showcase/walkthrough";
 import { keyError, getCredential, webauthnAvailable } from "@/lib/webauthn";
 import {
   finishLogin,
@@ -52,70 +53,85 @@ function LoginPage() {
   });
 
   return (
-    <div className="relative flex min-h-svh items-center justify-center bg-muted/40 p-4">
-      <div className="absolute top-4 right-4">
+    <div className="relative grid min-h-svh bg-muted/40 lg:grid-cols-[minmax(0,1.5fr)_minmax(24rem,1fr)]">
+      <div className="absolute top-4 right-4 z-10">
         <ThemeToggle />
       </div>
-      <Card className="w-full max-w-sm">
-        <CardHeader>
-          <div className="mb-2 flex size-9 items-center justify-center rounded-md bg-emerald-600 text-white">
-            <Home className="size-5" />
-          </div>
-          <CardTitle className="text-xl">Rent Tracker</CardTitle>
-          <CardDescription>
-            {step
-              ? "Two-factor sign-in is on for this account. Confirm it's you."
-              : "Sign in to see what's moving through the rental account."}
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          {step && (
-            <SecondStepForm
-              step={step}
-              onDone={signedIn}
-              onStartOver={(message) => {
-                setStep(null);
-                setPassword("");
-                setNotice(message);
+      {/* On a phone the sign-in comes first and the walkthrough follows below it. */}
+      <div
+        id="walkthrough"
+        className="order-2 flex min-w-0 items-center justify-center border-t bg-[radial-gradient(ellipse_at_top_left,color-mix(in_oklab,var(--color-emerald-500)_12%,transparent),transparent_60%)] px-4 py-10 sm:px-8 lg:order-1 lg:border-t-0 lg:border-r lg:px-12 xl:px-16"
+      >
+        <Walkthrough className="w-full max-w-4xl" />
+      </div>
+      <div className="order-1 flex min-h-svh flex-col items-center justify-center gap-6 p-4 lg:order-2">
+        <Card className="w-full max-w-sm">
+          <CardHeader>
+            <div className="mb-2 flex size-9 items-center justify-center rounded-md bg-emerald-600 text-white">
+              <Home className="size-5" />
+            </div>
+            <CardTitle className="text-xl">Rent Tracker</CardTitle>
+            <CardDescription>
+              {step
+                ? "Two-factor sign-in is on for this account. Confirm it's you."
+                : "Sign in to see what's moving through the rental account."}
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            {step && (
+              <SecondStepForm
+                step={step}
+                onDone={signedIn}
+                onStartOver={(message) => {
+                  setStep(null);
+                  setPassword("");
+                  setNotice(message);
+                }}
+              />
+            )}
+            <form
+              hidden={!!step}
+              className="grid gap-4"
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (captcha) signIn.mutate(captcha);
               }}
-            />
-          )}
-          <form
-            hidden={!!step}
-            className="grid gap-4"
-            onSubmit={(e) => {
-              e.preventDefault();
-              if (captcha) signIn.mutate(captcha);
-            }}
-          >
-            <Field label="Username" htmlFor="username">
-              <Input
-                id="username"
-                autoComplete="username"
-                value={username}
-                onChange={(e) => setUsername(e.target.value)}
-                required
-              />
-            </Field>
-            <Field label="Password" htmlFor="password">
-              <Input
-                id="password"
-                type="password"
-                autoComplete="current-password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                required
-              />
-            </Field>
-            <Altcha ref={altcha} onChange={setCaptcha} />
-            {notice && !signIn.error && <p className="text-sm text-destructive">{notice}</p>}
-            {signIn.error && <p className="text-sm text-destructive">{signIn.error.message}</p>}
-            <Button type="submit" disabled={signIn.isPending || !captcha}>
-              {signIn.isPending ? "Signing in…" : captcha ? "Sign in" : "Checking you're human…"}
-            </Button>
-          </form>
-        </CardContent>
-      </Card>
+            >
+              <Field label="Username" htmlFor="username">
+                <Input
+                  id="username"
+                  autoComplete="username"
+                  value={username}
+                  onChange={(e) => setUsername(e.target.value)}
+                  required
+                />
+              </Field>
+              <Field label="Password" htmlFor="password">
+                <Input
+                  id="password"
+                  type="password"
+                  autoComplete="current-password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  required
+                />
+              </Field>
+              <Altcha ref={altcha} onChange={setCaptcha} />
+              {notice && !signIn.error && <p className="text-sm text-destructive">{notice}</p>}
+              {signIn.error && <p className="text-sm text-destructive">{signIn.error.message}</p>}
+              <Button type="submit" disabled={signIn.isPending || !captcha}>
+                {signIn.isPending ? "Signing in…" : captcha ? "Sign in" : "Checking you're human…"}
+              </Button>
+            </form>
+          </CardContent>
+        </Card>
+        <a
+          href="#walkthrough"
+          className="inline-flex items-center gap-1 text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline lg:hidden"
+        >
+          No account? Take a look inside <ArrowDown className="size-4" />
+        </a>
+      </div>
     </div>
   );
 }
