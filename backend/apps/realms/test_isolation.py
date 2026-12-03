@@ -227,6 +227,15 @@ def test_bills_cannot_use_other_realms_templates_or_units(api, realm, mine, thei
     assert api.post("/api/bills/", body, format="json").status_code == 400
 
 
+def test_templates_cannot_send_charges_to_other_realms_units(api, mine, theirs):
+    definition = BillTemplate.objects.get(pk=theirs["bill-templates"].pk).definition
+    definition["sections"][0]["allocation"] = {"to": "unit", "rental_unit": theirs["units"].id}
+    body = {"name": "Routed", "definition": definition}
+    assert api.post("/api/bill-templates/", body, format="json").status_code == 400
+    definition["sections"][0]["allocation"]["rental_unit"] = mine["unit"].id
+    assert api.post("/api/bill-templates/", body, format="json").status_code == 201
+
+
 def test_readings_and_charges_cannot_use_other_realms(api, theirs):
     reading = {"rental_unit": theirs["units"].id, "kind": "water", "period": "2026-01-01"}
     assert api.post("/api/readings/", reading, format="json").status_code == 400

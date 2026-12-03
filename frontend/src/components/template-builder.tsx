@@ -15,8 +15,9 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { useRemove, useSave } from "@/lib/api";
+import { useAll, useRemove, useSave } from "@/lib/api";
 import {
+  type Allocation,
   BILL_BUILTINS,
   BILL_CHARGE_TYPES,
   DESTINATIONS,
@@ -26,6 +27,7 @@ import {
   type BillTemplate,
   type Destination,
   type FieldType,
+  type RentalUnit,
   type TemplateDefinition,
   type TemplateField,
   type TemplateItem,
@@ -101,6 +103,55 @@ function Check({
       />
       {label}
     </label>
+  );
+}
+
+const allocationValue = (allocation: Allocation | null) => {
+  if (!allocation) return "";
+  return allocation.to === "unit" ? `unit:${allocation.rental_unit}` : allocation.to;
+};
+
+const toAllocation = (value: string): Allocation | null => {
+  if (value === "") return null;
+  if (value.startsWith("unit:")) return { to: "unit", rental_unit: Number(value.slice(5)) };
+  return { to: value as "split" | "owner" };
+};
+
+/** Who a bill PDF's lines are charged to: split between the units, one unit, or the owner. */
+function AllocationSelect({
+  value,
+  units,
+  inherit,
+  onChange,
+}: {
+  value: Allocation | null;
+  units: RentalUnit[];
+  /** Offers "Same as service", for an item. */
+  inherit?: boolean;
+  onChange: (allocation: Allocation | null) => void;
+}) {
+  const unitId = value?.to === "unit" ? value.rental_unit : null;
+  const shown = units.filter((unit) => unit.is_active || unit.id === unitId);
+  const missing = unitId !== null && !units.some((unit) => unit.id === unitId);
+  return (
+    <NativeSelect
+      aria-label={inherit ? "Item charged to" : "Charged to"}
+      className="w-auto"
+      value={allocationValue(value)}
+      onChange={(e) => onChange(toAllocation(e.target.value))}
+    >
+      {inherit && <option value="">Same as service</option>}
+      <option value="split">Split between units</option>
+      <option value="owner">Owner</option>
+      <optgroup label="One unit">
+        {shown.map((unit) => (
+          <option key={unit.id} value={`unit:${unit.id}`}>
+            {unit.name}
+          </option>
+        ))}
+        {missing && <option value={`unit:${unitId}`}>A deleted unit (choose another)</option>}
+      </optgroup>
+    </NativeSelect>
   );
 }
 
@@ -219,9 +270,11 @@ function FieldList({
 /** The one-click items offered when logging a bill in this service. */
 function ItemList({
   items,
+  units,
   onChange,
 }: {
   items: TemplateItem[];
+  units: RentalUnit[];
   onChange: (items: TemplateItem[]) => void;
 }) {
   return (
@@ -250,6 +303,12 @@ function ItemList({
                 </option>
               ))}
             </NativeSelect>
+            <AllocationSelect
+              inherit
+              value={item.allocation ?? null}
+              units={units}
+              onChange={(allocation) => change({ allocation })}
+            />
             <div className="flex">
               <MoveButtons onMove={(by) => onChange(moved(items, index, by))} />
               <Button
@@ -270,7 +329,9 @@ function ItemList({
         variant="outline"
         size="sm"
         className="justify-self-start"
-        onClick={() => onChange([...items, { label: "New item", charge_type: "basic" }])}
+        onClick={() =>
+          onChange([...items, { label: "New item", charge_type: "basic", allocation: null }])
+        }
       >
         <Plus /> Add item
       </Button>
@@ -280,11 +341,13 @@ function ItemList({
 
 function SectionCard({
   section,
+  units,
   onChange,
   onMove,
   onRemove,
 }: {
   section: TemplateSection;
+  units: RentalUnit[];
   onChange: (section: TemplateSection) => void;
   onMove: (by: number) => void;
   onRemove?: () => void;
@@ -301,9 +364,16 @@ function SectionCard({
             onChange={(e) => change({ label: e.target.value })}
           />
         </Field>
-        <Field label="Costs go to">
+        <Field label="Charged to">
+          <AllocationSelect
+            value={section.allocation ?? { to: "split" }}
+            units={units}
+            onChange={(allocation) => allocation && change({ allocation })}
+          />
+        </Field>
+        <Field label="Recorded under">
           <NativeSelect
-            aria-label="Costs go to"
+            aria-label="Recorded under"
             value={section.destination}
             onChange={(e) => change({ destination: e.target.value as Destination })}
           >
@@ -355,7 +425,7 @@ function SectionCard({
           <p className="text-xs text-muted-foreground">
             Buttons for what this service usually bills.
           </p>
-          <ItemList items={section.items} onChange={(items) => change({ items })} />
+          <ItemList items={section.items} units={units} onChange={(items) => change({ items })} />
         </div>
       </div>
     </section>
@@ -377,6 +447,7 @@ export function TemplateBuilder({
   const [confirming, setConfirming] = useState(false);
   const save = useSave<Record<string, unknown> & { id?: number }>("bill-templates", "Template");
   const remove = useRemove("bill-templates", "Template");
+  const units = useAll<RentalUnit>("units");
   const navigate = useNavigate();
 
   const setSections = (sections: TemplateSection[]) => setDefinition({ ...definition, sections });
@@ -387,6 +458,7 @@ export function TemplateBuilder({
         key: newKey("section"),
         label: "New service",
         destination: "other",
+        allocation: { to: "split" },
         usage_unit: "",
         fields: [builtinField("vat", LINE_BUILTINS.vat)],
         items: [],
@@ -461,7 +533,14 @@ export function TemplateBuilder({
       </section>
 
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="font-medium">Services</h3>
+        <div>
+          <h3 className="font-medium">Services</h3>
+          <p className="text-sm text-muted-foreground">
+            Charged to says where a bill PDF's lines go: split between the units (by meter where the
+            bill says, otherwise evenly), one unit, or the owner. Journals, like balances moved in
+            or a deposit, go to the owner unless a Journal item says otherwise.
+          </p>
+        </div>
         <Button type="button" variant="outline" size="sm" onClick={addSection}>
           <Plus /> Add service
         </Button>
@@ -470,6 +549,7 @@ export function TemplateBuilder({
         <SectionCard
           key={section.key}
           section={section}
+          units={units.data ?? []}
           onChange={(next) => setSections(replaced(definition.sections, index, next))}
           onMove={(by) => setSections(moved(definition.sections, index, by))}
           onRemove={

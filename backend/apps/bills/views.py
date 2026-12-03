@@ -8,6 +8,7 @@ from rest_framework.parsers import MultiPartParser
 from rest_framework.response import Response
 
 from apps.core.filters import RangeFilter
+from apps.ledger.models import RentalUnit
 from apps.realms.access import RealmScopedViewSet
 
 from .models import Bill, BillAttachment, BillTemplate, Meter
@@ -82,7 +83,8 @@ class BillViewSet(RealmScopedViewSet):
         )
         try:
             text = extract_text(upload.validated_data["file"].read())
-            draft = read_bill(text, template.definition, owners)
+            units = set(RentalUnit.objects.filter(realm=request.realm).values_list("id", flat=True))
+            draft = read_bill(text, template.definition, owners, units)
         except ReadError as exc:
             raise ValidationError({"file": [str(exc)]}) from exc
         existing = Bill.objects.filter(

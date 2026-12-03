@@ -1,0 +1,92 @@
+VAT No. 4630193664                                                 George Municipality
+
+                                        P.O. Box 19, George, 6530                                                        Tax Invoice
+
+                                        71 York Street, Dormehls Drift, George, 6529   Statement Date                                                                      2026-11-24
+
+                                        Phone: (044) 801-9111                          Tax Invoice Number                                                    202611/000000001234
+
+                                        Email: accounts@george.gov.za                  Old Account Code
+GRG1234                                                                               Account Number                                                                  000000001234
+Mr/Mrs A Sample                                                                    Receipts Posted up to                                                               2026-11-23
+1 Sample Street
+George                                                                                 Guarantee/Deposit                                                                          R 0.00
+George                                                                                 Property Physical Address                                                   2 Sample Street
+6530                                                                                   SG Number                                                       C000/0000/00000000/00000
+                                                                                       Market Value                                                                        R 1 000 000
+                                                                                       Stand Size                                                                                500 m²
+                                                                                       Account Type                                                                Ow   ner / Occupier
+  SAVE WATER | SPAAR WATER | YONGA AMANZI                                              Client VAT Number
+
+          Services                   Opening              Receipts          Billed Amount           Billed VAT              Interest               Journals          Closing Balance
+                                      Balance
+Electricity Basic                       R 0.00              R 0.00               R 394.78              R 59.22                R 0.00               R 1 068.54             R 1 522.54
+
+Property  Rates                         R 0.00              R 0.00              R 1 508.54              R 0.00                R 0.00               R 1 459.88             R 2 968.42
+
+Sanitation Basic                        R 0.00              R 0.00               R 687.38              R 103.11               R 0.00                R 764.99              R 1 555.48
+
+Waste Disposal                          R 0.00              R 0.00               R 680.02              R 102.00               R 0.00                R 756.79              R 1 538.81
+
+Water Basic                             R 0.00              R 0.00               R 324.18              R 48.62                R 0.00                 R 0.00                R 372.80
+
+Water Metered                           R 0.00              R 0.00              R 1 397.08             R 209.56               R 0.00                 R 0.00               R 1 606.64
+
+Deposit: Water Metered                  R 0.00              R 0.00                R 0.00                R 0.00                R 0.00               R 4 892.00             R 4 892.00
+
+Total                                   R 0.00              R 0.00              R 4 991.98             R 522.51               R 0.00               R 8 942.20             R 14 456.69
+
+                   Current             30 Days             60 Days               90 Days              120 Days              150 Days               180 Days              180+ Days
+
+    Total         R 14 456.69           R 0.00              R 0.00                R 0.00                R 0.00                R 0.00                 R 0.00                  R 0.00
+
+    Remaining Capital Amount                Instalment Amount                    Remaining Period
+                                                                                                              Amount Excl VAT        VAT Due         Total Amount Incl        Due Date
+             R 0.00                               R 0.00                                                             Due                                 VAT Due
+
+  Water Details:                                                                                                R 13 596.32         R 860.37           R 14 456.69          2026-12-20
+
+      Type        Meter Number     Previous Reading     New Reading      Consumption      Reading Days                                    Paym   ent Details
+
+     Water          WM1001              4631               4640               9                29
+
+     Water         WM2002              1428               1479               51               46
+
+      Type          Previous Reading Date        New Reading Date         Factor        Reading Type
+
+     Water              30/09/2026                  29/10/2026              1              Actual
+
+     Water              30/09/2026                  15/11/2026              1         Levy Estimate
+
+    Charge Type      Quantity    Interval   Tariff Rate   Amount Billed     VAT Billed     Total Billed
+                                            R 162.09        R 162.09         R 24.31        R 186.40                                             Bank: First National Bank
+  Basic Fixed          2.00         1                                                                                                            Account Number: 62869623150
+                                            R 162.09        R 162.09         R 24.31        R 186.40
+                       5.72        0-6       R 22.88        R 130.80         R 19.62        R 150.42                                             Branch Code: 250655
+
+                                             R 22.88         R 75.12         R 11.27         R 86.39                                             VAT No: 4630193664
+                      12.35       6-15                                                                                                           Swift Code: FIRNZAJJ
+                                             R 22.88        R 207.47         R 31.12        R 238.59
+  Consumption         13.60       20-30      R 22.88        R 311.21         R 46.68        R 357.89                                             Type: Cheque
+
+                                             R 26.88        R 203.12         R 30.47        R 233.59                                             Ref. Nr:    GRG1234
+                      22.67       30-50
+                                             R 35.95        R 543.31         R 81.50        R 624.81
+
+                       5.66       50-75      R 46.69        R 264.32         R 39.65        R 303.97
+
+  Free Units           5.72        0-6       R 22.88        -R 130.80        -R 19.62       -R 150.42
+
+                       9.07       6-15       R 22.88        -R 207.47        -R 31.12       -R 238.59
+
+                                                                                                              Proof of payments to:        payments@george.gov.za
+                                                                                                              Queries to:   accounts@george.gov.za
+
+                                                                                     Page 1 of 2
+  Type            Tariff         Meter Number         Meter Connection Size
+
+Pre-Paid         PDOM            11111111111                20 Amps
+
+Pre-Paid         PDOM            22222222222                40 Amps
+
+                                                                                  Page 2 of 2

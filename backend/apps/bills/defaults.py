@@ -43,7 +43,10 @@ def _section(key, label, destination, items, fields=None, usage_unit=""):
         "destination": destination,
         "usage_unit": usage_unit,
         "fields": fields or [_vat()],
-        "items": [{"label": item, "charge_type": charge} for item, charge in items],
+        "allocation": {"to": "split"},
+        "items": [
+            {"label": item, "charge_type": charge, "allocation": None} for item, charge in items
+        ],
     }
 
 

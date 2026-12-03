@@ -30,13 +30,19 @@ CENT = Decimal("0.01")
 def sync_bill(sender, bill: Bill, **kwargs):
     """One reading per unit and utility, one charge per unit and category, all at VAT-inclusive
     cost. A template's sections say which is which. Rows that already exist are updated so their
-    ids and payment links survive an edit."""
+    ids and payment links survive an edit.
+
+    The owner's share (no unit) makes charges with no unit, but no readings: usage belongs to
+    a unit, and the bill reader keeps meter readings on the meter's unit whoever pays. Journals
+    are balances moved onto the account, not the month's usage or charges, so they're left out.
+    """
     sections = bill.layout["sections"]
     destinations = {section["key"]: section["destination"] for section in sections}
     groups: dict[tuple, list[BillLine]] = defaultdict(list)
     for share in bill.units.prefetch_related("lines").select_related("rental_unit"):
         for line in share.lines.all():
-            groups[share.rental_unit, destinations[line.section]].append(line)
+            if line.charge_type != BillLine.ChargeType.JOURNAL:
+                groups[share.rental_unit, destinations[line.section]].append(line)
 
     _sync_readings(bill, groups)
     _sync_charges(bill, groups)
@@ -46,7 +52,7 @@ def _sync_readings(bill, groups):
     wanted = {
         (unit, READING_KINDS[destination]): lines
         for (unit, destination), lines in groups.items()
-        if destination in READING_KINDS
+        if destination in READING_KINDS and unit is not None
     }
     keep = {(unit.id, kind) for unit, kind in wanted}
     for row in bill.readings.all():
@@ -84,7 +90,7 @@ def _sync_charges(bill, groups):
         for (unit, destination), lines in groups.items()
         if destination in CHARGE_CATEGORIES
     }
-    keep = {(unit.id, category) for unit, category in wanted}
+    keep = {(unit.id if unit else None, category) for unit, category in wanted}
     for row in bill.charges.all():
         if (row.rental_unit_id, row.category) not in keep:
             row.delete()
