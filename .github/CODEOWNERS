@@ -1,0 +1,6 @@
+# Every change is reviewed by the maintainer. Workflows and deployment get named explicitly, so
+# they stay owned if broader rules are added above.
+*                    @ruandut
+/.github/            @ruandut
+/deploy/             @ruandut
+/Dockerfile          @ruandut

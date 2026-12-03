@@ -17,6 +17,8 @@ back" sections are the user-facing version of this.
   group; the frontend's `vp build` and `vp check`; `docker buildx build --check .`) and `test`
   (pytest against a Postgres 18 service, with throwaway secrets). A newer push to the same ref
   cancels the older run.
+- **Actions are pinned to commit SHAs**, with the version in a comment (`@<sha> # v4.4.0`).
+  Add new ones the same way; Dependabot (`.github/dependabot.yml`) bumps them weekly on `dev`.
 - **Publish image** (`.github/workflows/publish-image.yml`) runs when CI finishes on a push to
   `main`, and only if it passed. It builds that commit once and pushes `main` and
   `sha-<commit>`. If `v<version>` isn't a tag yet, the same run is a release: it adds `X.Y.Z`,
