@@ -33,7 +33,7 @@ def schedule(realm, **overrides):
     return SummarySchedule.objects.create(realm=realm, **{**values, **overrides})
 
 
-def test_next_occurrence_repeats_from_the_start():
+def test_at_0003_01_a_schedule_repeats_from_its_start():
     start = at(2026, 1, 15, 8, 0)
     assert next_occurrence(start, "daily", at(2026, 1, 15, 9, 0)) == at(2026, 1, 16, 8, 0)
     assert next_occurrence(start, "weekly", at(2026, 1, 15, 9, 0)) == at(2026, 1, 22, 8, 0)
@@ -41,20 +41,20 @@ def test_next_occurrence_repeats_from_the_start():
     assert next_occurrence(start, "monthly", at(2026, 12, 20, 0, 0)) == at(2027, 1, 15, 8, 0)
 
 
-def test_next_occurrence_is_exclusive_and_once_only_runs_once():
+def test_at_0003_02_a_once_only_schedule_runs_once():
     start = at(2026, 1, 15, 8, 0)
     assert next_occurrence(start, "daily", start) == at(2026, 1, 16, 8, 0)
     assert next_occurrence(start, "once", at(2026, 1, 1, 0, 0)) == start
     assert next_occurrence(start, "once", start) is None
 
 
-def test_monthly_uses_the_last_day_of_short_months_then_returns():
+def test_at_0003_03_monthly_on_the_31st_uses_short_months_last_day():
     start = at(2026, 1, 31, 8, 0)
     assert next_occurrence(start, "monthly", start) == at(2026, 2, 28, 8, 0)
     assert next_occurrence(start, "monthly", at(2026, 2, 28, 8, 0)) == at(2026, 3, 31, 8, 0)
 
 
-def test_secrets_round_trip_and_are_not_stored_in_plain_text():
+def test_at_0003_17_credentials_are_encrypted_at_rest():
     stored = encrypt("hunter2")
     assert "hunter2" not in stored
     assert decrypt(stored) == "hunter2"
@@ -65,7 +65,7 @@ def test_money_format():
     assert money(Decimal("-20")) == "-R 20.00"
 
 
-def test_summary_covers_balance_month_and_year(realm):
+def test_at_0003_04_a_summary_covers_balance_month_and_year(realm):
     bank = PaymentMethod.objects.create(realm=realm, name="Bank", opening_balance=Decimal("1000"))
     today = timezone.localdate()
     Transaction.objects.create(
@@ -83,7 +83,7 @@ def test_summary_covers_balance_month_and_year(realm):
     assert body.count("In:  R 500.00") == 2
 
 
-def test_email_sends_through_configured_server(realm, settings):
+def test_at_0003_05_email_goes_through_my_mail_server(realm, settings):
     DeliverySettings.objects.create(
         realm=realm, smtp_host="mail.test", from_email="rent@example.com"
     )
@@ -98,14 +98,14 @@ def test_email_sends_through_configured_server(realm, settings):
     assert mail.outbox[0].from_email == "rent@example.com"
 
 
-def test_unconfigured_channels_explain_themselves(realm):
+def test_at_0003_07_an_unset_channel_says_what_is_missing(realm):
     with pytest.raises(DeliveryError, match="Email isn't set up"):
         delivery.deliver(schedule(realm), "S", "B")
     with pytest.raises(DeliveryError, match="Telegram isn't set up"):
         delivery.deliver(schedule(realm, channel="telegram", recipient="123"), "S", "B")
 
 
-def test_due_schedule_sends_once_and_moves_on(realm):
+def test_at_0003_08_a_due_schedule_sends_once_and_moves_on(realm):
     item = schedule(realm)
     with patch.object(services, "deliver") as send:
         assert services.send_due_summaries() == {"sent": 1, "failed": 0}
@@ -115,7 +115,7 @@ def test_due_schedule_sends_once_and_moves_on(realm):
     assert item.last_sent_at and item.next_run_at > timezone.now()
 
 
-def test_missed_runs_send_one_summary_not_a_backlog(realm):
+def test_at_0003_09_missed_runs_send_one_summary(realm):
     item = schedule(realm, frequency="daily", start_at=timezone.now() - timedelta(days=30))
     with patch.object(services, "deliver") as send:
         services.send_due_summaries()
@@ -124,7 +124,7 @@ def test_missed_runs_send_one_summary_not_a_backlog(realm):
     assert item.next_run_at - timezone.now() <= timedelta(days=1)
 
 
-def test_one_off_disables_itself_after_sending(realm):
+def test_at_0003_10_a_one_off_turns_itself_off(realm):
     item = schedule(realm, frequency="once")
     with patch.object(services, "deliver"):
         services.send_due_summaries()
@@ -132,7 +132,7 @@ def test_one_off_disables_itself_after_sending(realm):
     assert not item.is_enabled and item.next_run_at is None
 
 
-def test_failure_is_recorded_and_not_retried_every_minute(realm):
+def test_at_0003_11_a_failure_is_recorded_not_retried_every_minute(realm):
     item = schedule(realm)
     with patch.object(services, "deliver", side_effect=DeliveryError("chat not found")):
         assert services.send_due_summaries() == {"sent": 0, "failed": 1}
@@ -141,7 +141,7 @@ def test_failure_is_recorded_and_not_retried_every_minute(realm):
     assert item.next_run_at > timezone.now()
 
 
-def test_disabled_and_future_schedules_are_left_alone(realm):
+def test_at_0003_12_off_and_future_schedules_wait(realm):
     schedule(realm, is_enabled=False)
     schedule(realm, next_run_at=timezone.now() + timedelta(hours=1))
     with patch.object(services, "deliver") as send:
@@ -164,14 +164,14 @@ def test_create_sets_next_run(api):
     assert res.json()["next_run_at"]
 
 
-def test_past_start_rolls_forward_to_the_next_run(api):
+def test_at_0003_13_a_past_start_rolls_forward(api):
     start = (timezone.now() - timedelta(days=40)).isoformat()
     res = api.post("/api/notifications/schedules/", {**BODY, "start_at": start}, format="json")
     item = SummarySchedule.objects.get(pk=res.json()["id"])
     assert item.next_run_at > timezone.now()
 
 
-def test_one_off_in_the_past_is_rejected(api):
+def test_at_0003_14_a_one_off_in_the_past_is_refused(api):
     start = (timezone.now() - timedelta(hours=1)).isoformat()
     body = {**BODY, "frequency": "once", "start_at": start}
     res = api.post("/api/notifications/schedules/", body, format="json")
@@ -183,14 +183,14 @@ def test_one_off_in_the_past_is_rejected(api):
     "channel,recipient",
     [("email", "not-an-email"), ("telegram", "+27821234567"), ("telegram", "hello there")],
 )
-def test_bad_recipients_are_rejected(api, channel, recipient):
+def test_at_0003_15_bad_recipients_are_refused(api, channel, recipient):
     body = {**BODY, "channel": channel, "recipient": recipient, "start_at": timezone.now()}
     res = api.post("/api/notifications/schedules/", body, format="json")
     assert res.status_code == 400
     assert "recipient" in res.json()
 
 
-def test_telegram_accepts_group_ids(api):
+def test_at_0003_06_telegram_can_send_to_a_group(api):
     body = {
         **BODY,
         "channel": "telegram",
@@ -200,7 +200,7 @@ def test_telegram_accepts_group_ids(api):
     assert api.post("/api/notifications/schedules/", body, format="json").status_code == 201
 
 
-def test_settings_never_return_credentials(api, realm):
+def test_at_0003_16_credentials_are_never_shown_again(api, realm):
     res = api.patch(
         "/api/notifications/settings/",
         {"smtp_host": "mail.test", "smtp_password": "hunter2", "telegram_bot_token": "1:ABC"},
@@ -215,7 +215,7 @@ def test_settings_never_return_credentials(api, realm):
     assert decrypt(stored.telegram_bot_token_encrypted) == "1:ABC"
 
 
-def test_blank_credentials_keep_the_saved_ones(api, realm):
+def test_at_0003_18_leaving_a_credential_blank_keeps_it(api, realm):
     api.patch("/api/notifications/settings/", {"smtp_password": "hunter2"}, format="json")
     api.patch(
         "/api/notifications/settings/", {"smtp_password": "", "smtp_host": "x"}, format="json"
@@ -223,7 +223,7 @@ def test_blank_credentials_keep_the_saved_ones(api, realm):
     assert decrypt(DeliverySettings.load(realm).smtp_password_encrypted) == "hunter2"
 
 
-def test_test_button_reports_failure_without_touching_the_schedule(api, realm):
+def test_at_0003_19_send_test_reports_without_touching_the_schedule(api, realm):
     item = schedule(realm, next_run_at=timezone.now() + timedelta(days=5))
     before = item.next_run_at
     res = api.post(f"/api/notifications/schedules/{item.id}/test/")

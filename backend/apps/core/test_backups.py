@@ -8,7 +8,7 @@ from foundation.backups import maintenance
 from rest_framework.test import APIClient
 
 
-def test_backups_are_set_up(db):
+def test_at_0008_01_backups_are_switched_on(db):
     assert "foundation.backups" in settings.INSTALLED_APPS
     assert settings.BACKUP_FILE_PREFIX == "rent-tracker"
     # Below WhiteNoise, so an open tab can still load the SPA's files and show its page.
@@ -19,7 +19,7 @@ def test_backups_are_set_up(db):
 
 
 @pytest.mark.parametrize("url", ["/admin/backups/backupschedule/", "/admin/backups/backup/"])
-def test_only_superusers_see_backups(db, client, url):
+def test_at_0008_02_only_superusers_see_backups(db, client, url):
     boss = get_user_model().objects.create_superuser("boss", password="pw")
     client.force_login(boss)
     assert client.get(url).status_code == 200
@@ -30,7 +30,7 @@ def test_only_superusers_see_backups(db, client, url):
     assert client.get(url).status_code in (302, 403, 404)
 
 
-def test_while_a_rollback_runs_everything_answers_503(api, client):
+def test_at_0008_03_during_a_rollback_the_app_waits(api, client):
     with maintenance.hold():
         res = api.get("/api/units/")
         assert res.status_code == 503

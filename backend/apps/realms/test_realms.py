@@ -37,7 +37,7 @@ def join(user, realm, role="member"):
 # --- me ------------------------------------------------------------------------------------
 
 
-def test_me_describes_the_current_realm_and_the_others(api, user, realm):
+def test_at_0006_01_i_see_my_realm_and_my_other_realms(api, user, realm):
     second = create_realm(user, "Another")
     data = api.get("/api/auth/me/").json()
     # Creating a realm focuses it.
@@ -47,7 +47,7 @@ def test_me_describes_the_current_realm_and_the_others(api, user, realm):
     assert data["realm"]["id"] == realm.id
 
 
-def test_me_without_a_realm(db):
+def test_at_0006_02_someone_in_no_realm_is_told_so(db):
     loner = make_user("loner")
     data = client_for(loner).get("/api/auth/me/").json()
     assert data["realm"] is None and data["realms"] == []
@@ -56,7 +56,7 @@ def test_me_without_a_realm(db):
 # --- creating and changing realms ----------------------------------------------------------
 
 
-def test_creating_a_realm_sets_it_up_and_makes_you_admin(api, user):
+def test_at_0006_03_a_new_realm_is_set_up_with_me_as_admin(api, user):
     res = api.post("/api/realms/", {"name": "  Beach house "}, format="json")
     assert res.status_code == 201
     realm = Realm.objects.get(pk=res.json()["id"])
@@ -67,19 +67,19 @@ def test_creating_a_realm_sets_it_up_and_makes_you_admin(api, user):
     assert Profile.of(user).focused_realm == realm
 
 
-def test_a_user_with_no_realm_can_create_one(db):
+def test_at_0006_04_someone_in_no_realm_can_create_one(db):
     loner = make_user("loner")
     assert client_for(loner).post("/api/realms/", {"name": "Mine"}).status_code == 201
     assert client_for(loner).get("/api/units/").status_code == 200
 
 
-def test_list_shows_only_your_realms(api, realm):
+def test_at_0006_05_i_see_only_my_realms(api, realm):
     create_realm(make_user("other"), "Not yours")
     rows = api.get("/api/realms/").json()
     assert [(r["name"], r["role"], r["member_count"]) for r in rows] == [("Test realm", "admin", 1)]
 
 
-def test_other_realms_are_not_found(api):
+def test_at_0006_06_other_realms_are_not_found(api):
     theirs = create_realm(make_user("other"), "Not yours")
     for method, path in [
         ("get", ""),
@@ -94,7 +94,7 @@ def test_other_realms_are_not_found(api):
         assert res.status_code == 404, (method, path)
 
 
-def test_switch_sets_the_focus(api, user, realm):
+def test_at_0006_07_switching_remembers_my_realm(api, user, realm):
     other = create_realm(user, "Second")
     assert api.post(f"/api/realms/{realm.id}/switch/").status_code == 200
     assert Profile.of(user).focused_realm == realm
@@ -102,7 +102,7 @@ def test_switch_sets_the_focus(api, user, realm):
     assert Profile.of(user).focused_realm == other
 
 
-def test_only_admins_rename(api, realm):
+def test_at_0006_08_only_admins_rename(api, realm):
     member = make_user("member")
     join(member, realm)
     res = client_for(member).patch(f"/api/realms/{realm.id}/", {"name": "X"}, format="json")
@@ -121,12 +121,12 @@ def member(realm):
     return person
 
 
-def test_members_list_is_for_members(api, realm, member):
+def test_at_0006_09_members_see_the_member_list(api, realm, member):
     rows = client_for(member).get(f"/api/realms/{realm.id}/members/").json()
     assert [(r["username"], r["role"]) for r in rows] == [("tester", "admin"), ("member", "member")]
 
 
-def test_admins_change_roles_but_keep_one_admin(api, user, realm, member):
+def test_at_0006_10_roles_change_but_one_admin_stays(api, user, realm, member):
     url = f"/api/realms/{realm.id}/members/"
     assert client_for(member).patch(f"{url}{user.id}/", {"role": "member"}).status_code == 403
     assert api.patch(f"{url}{user.id}/", {"role": "member"}).status_code == 400
@@ -135,7 +135,7 @@ def test_admins_change_roles_but_keep_one_admin(api, user, realm, member):
     assert api.patch(f"{url}{member.id}/", {"role": "owner"}).status_code == 403  # no longer admin
 
 
-def test_admins_remove_members(api, realm, member):
+def test_at_0006_11_admins_remove_members(api, realm, member):
     Profile.objects.update_or_create(user=member, defaults={"focused_realm": realm})
     assert api.delete(f"/api/realms/{realm.id}/members/{member.id}/").status_code == 204
     assert not RealmMembership.objects.filter(user=member).exists()
@@ -143,23 +143,23 @@ def test_admins_remove_members(api, realm, member):
     assert client_for(member).get("/api/units/").status_code == 403
 
 
-def test_admins_remove_themselves_by_leaving(api, user, realm):
+def test_at_0006_12_admins_remove_themselves_by_leaving(api, user, realm):
     assert api.delete(f"/api/realms/{realm.id}/members/{user.id}/").status_code == 400
 
 
 # --- leaving and deleting ------------------------------------------------------------------
 
 
-def test_the_only_member_cannot_leave(api, realm):
+def test_at_0006_13_the_only_member_cannot_leave(api, realm):
     assert api.post(f"/api/realms/{realm.id}/leave/").status_code == 400
 
 
-def test_members_leave(realm, member):
+def test_at_0006_14_members_leave(realm, member):
     assert client_for(member).post(f"/api/realms/{realm.id}/leave/").status_code == 204
     assert not RealmMembership.objects.filter(user=member, realm=realm).exists()
 
 
-def test_the_last_admin_hands_over_before_leaving(api, user, realm, member):
+def test_at_0006_15_the_last_admin_hands_over_first(api, user, realm, member):
     url = f"/api/realms/{realm.id}/leave/"
     assert api.post(url).status_code == 400
     assert api.post(url, {"new_admin": 99999}).status_code == 400
@@ -168,7 +168,7 @@ def test_the_last_admin_hands_over_before_leaving(api, user, realm, member):
     assert RealmMembership.objects.get(realm=realm).is_admin
 
 
-def test_deleting_needs_the_name_and_removes_everything(api, user, realm, member):
+def test_at_0006_16_deleting_needs_the_name_and_removes_everything(api, user, realm, member):
     bank = PaymentMethod.objects.create(realm=realm, name="Bank")
     unit = RentalUnit.objects.create(realm=realm, name="Unit")
     Transaction.objects.create(
@@ -206,13 +206,13 @@ def test_deleting_needs_the_name_and_removes_everything(api, user, realm, member
 # --- invitations ---------------------------------------------------------------------------
 
 
-def test_only_admins_invite(realm, member):
+def test_at_0006_17_only_admins_invite(realm, member):
     url = f"/api/realms/{realm.id}/invitations/"
     assert client_for(member).post(url, {"email": "x@example.com"}).status_code == 403
     assert client_for(member).get(url).status_code == 403
 
 
-def test_inviting_a_new_address_emails_a_register_link(api, realm):
+def test_at_0006_18_a_new_address_gets_a_register_link(api, realm):
     res = api.post(
         f"/api/realms/{realm.id}/invitations/", {"email": "New@Example.com"}, format="json"
     )
@@ -228,14 +228,14 @@ def test_inviting_a_new_address_emails_a_register_link(api, realm):
     assert api.get(f"/api/realms/{realm.id}/invitations/").json()[0]["link"] == data["link"]
 
 
-def test_an_address_with_an_account_is_invited_in_app(api, realm):
+def test_at_0006_19_someone_with_an_account_is_invited_in_the_app(api, realm):
     make_user("known", "known@example.com")
     api.post(f"/api/realms/{realm.id}/invitations/", {"email": "known@example.com"})
     assert "/register" not in mail.outbox[0].body
     assert "/realms" in mail.outbox[0].body
 
 
-def test_failed_email_still_creates_the_invitation(api, realm):
+def test_at_0006_20_a_failed_email_still_invites(api, realm):
     with patch("apps.realms.services.send_mail", side_effect=OSError("no server")):
         res = api.post(f"/api/realms/{realm.id}/invitations/", {"email": "x@example.com"})
     assert res.status_code == 201
@@ -243,14 +243,14 @@ def test_failed_email_still_creates_the_invitation(api, realm):
     assert res.json()["link"]
 
 
-def test_duplicate_invitations_and_members_are_refused(api, realm, member):
+def test_at_0006_21_no_duplicate_invitations_or_members(api, realm, member):
     url = f"/api/realms/{realm.id}/invitations/"
     assert api.post(url, {"email": "member@example.com"}).status_code == 400
     assert api.post(url, {"email": "x@example.com"}).status_code == 201
     assert api.post(url, {"email": "X@example.com"}).status_code == 400
 
 
-def test_admins_cancel_invitations(api, realm):
+def test_at_0006_22_admins_cancel_invitations(api, realm):
     url = f"/api/realms/{realm.id}/invitations/"
     invitation_id = api.post(url, {"email": "x@example.com"}).json()["id"]
     assert api.delete(f"{url}{invitation_id}/").status_code == 204
@@ -265,7 +265,7 @@ def invited(api, realm):
     return person
 
 
-def test_received_invitations_are_matched_by_email(api, realm, invited):
+def test_at_0006_23_my_invitations_are_found_by_my_email(api, realm, invited):
     rows = client_for(invited).get("/api/realms/received/").json()
     assert [(r["realm_name"], r["invited_by"]) for r in rows] == [("Test realm", "tester")]
     assert client_for(invited).get("/api/auth/me/").json()["pending_invitations"] == 1
@@ -273,7 +273,7 @@ def test_received_invitations_are_matched_by_email(api, realm, invited):
     assert api.get("/api/realms/received/").json() == []
 
 
-def test_accepting_joins_and_focuses(realm, invited):
+def test_at_0006_24_accepting_joins_and_opens_the_realm(realm, invited):
     client = client_for(invited)
     invitation = RealmInvitation.objects.get()
     assert client.post(f"/api/realms/received/{invitation.id}/accept/").status_code == 200
@@ -283,7 +283,7 @@ def test_accepting_joins_and_focuses(realm, invited):
     assert client.post(f"/api/realms/received/{invitation.id}/accept/").status_code == 404
 
 
-def test_rejecting_doesnt_join(realm, invited):
+def test_at_0006_25_rejecting_doesnt_join(realm, invited):
     invitation = RealmInvitation.objects.get()
     client = client_for(invited)
     assert client.post(f"/api/realms/received/{invitation.id}/reject/").status_code == 204
@@ -291,7 +291,7 @@ def test_rejecting_doesnt_join(realm, invited):
     assert RealmInvitation.objects.get().status == "rejected"
 
 
-def test_someone_elses_invitation_cannot_be_accepted(realm, invited):
+def test_at_0006_26_someone_elses_invitation_cannot_be_accepted(realm, invited):
     stranger = make_user("stranger", "stranger@example.com")
     invitation = RealmInvitation.objects.get()
     res = client_for(stranger).post(f"/api/realms/received/{invitation.id}/accept/")
@@ -304,7 +304,7 @@ def invitation(api, realm):
     return RealmInvitation.objects.get()
 
 
-def test_the_invite_link_shows_who_invited_you_without_signing_in(invitation):
+def test_at_0006_27_the_invite_link_shows_who_invited_me(invitation):
     res = APIClient().get(f"/api/auth/invitations/{invitation.token}/")
     assert res.json() == {
         "realm_name": "Test realm",
@@ -314,7 +314,7 @@ def test_the_invite_link_shows_who_invited_you_without_signing_in(invitation):
     }
 
 
-def test_registering_from_an_invite_joins_only_that_realm(realm, invitation):
+def test_at_0006_28_registering_from_an_invite_joins_only_that_realm(realm, invitation):
     res = APIClient().post(
         "/api/auth/register/",
         {"invite": str(invitation.token), "username": "fresh", "password": "a-long-passphrase"},
@@ -337,7 +337,7 @@ def test_registering_from_an_invite_joins_only_that_realm(realm, invitation):
     assert again.status_code == 404
 
 
-def test_registering_checks_the_password_and_username(realm, invitation, user):
+def test_at_0006_29_registering_checks_the_password_and_username(realm, invitation, user):
     def post(username, password):
         return APIClient().post(
             "/api/auth/register/",
@@ -350,7 +350,7 @@ def test_registering_checks_the_password_and_username(realm, invitation, user):
     assert not User.objects.filter(username="fresh").exists()
 
 
-def test_there_is_no_open_sign_up(db):
+def test_at_0006_30_there_is_no_open_sign_up(db):
     res = APIClient().post(
         "/api/auth/register/",
         {
@@ -366,7 +366,7 @@ def test_there_is_no_open_sign_up(db):
 # --- summaries and the first admin --------------------------------------------------------
 
 
-def test_summaries_use_their_own_realm(realm):
+def test_at_0006_31_summaries_use_their_own_realm(realm):
     other = create_realm(make_user("other"), "Other books")
     for each, balance in [(realm, "100"), (other, "999")]:
         PaymentMethod.objects.create(realm=each, name="Bank", opening_balance=Decimal(balance))
@@ -396,7 +396,7 @@ def test_summaries_use_their_own_realm(realm):
     assert by_realm["Other books"][2] == "other.mail"
 
 
-def test_the_first_admin_gets_a_realm(db, monkeypatch):
+def test_at_0006_32_the_first_login_gets_a_realm(db, monkeypatch):
     monkeypatch.setenv("ADMIN_USERNAME", "ruan")
     monkeypatch.setenv("ADMIN_PASSWORD", "pw")
     call_command("bootstrap_admin")

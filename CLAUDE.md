@@ -1,8 +1,9 @@
 # Rent Tracker
 
 Tracks money in and out of a rental bank account, plus utilities and municipal charges per unit.
-The [README](README.md) covers the stack, setup, commands and deployment; read it first. These are
-the rules that aren't obvious from the code.
+The [README](README.md) covers the stack, setup, commands and deployment; read it first. Each
+feature's spec, with its acceptance tests, is in [`specs/`](specs/README.md). These are the
+rules that aren't obvious from the code.
 
 ## Git, CI, releases and deployment
 
@@ -99,6 +100,24 @@ back" sections are the user-facing version of this.
 - Table rows stay one consistent height. Give the main text column `flexCell` from
   `components/page.tsx`, and keep each line to a single ellipsized line.
 - Colours must work in both light and dark mode.
+
+## Spec-driven workflow
+
+Every feature starts as a spec in `specs/` (see `specs/README.md`), copied from
+`specs/_TEMPLATE.md`. Ruan writes or approves it; then it is built. Each scenario is an
+acceptance test, `AT-<spec>-<nn>`, written from the user's point of view.
+
+A spec is done when, in the same change:
+1. Every scenario has a passing test named `test_at_<spec>_<nn>_<what>`. One test per scenario;
+   a scenario only a person can check (layout, Compose, CI) says so, and the implementation
+   notes say how it was checked.
+2. Every new endpoint has its realm-isolation tests, and `make test` and `make check` pass.
+3. The spec's status is `Done` and its implementation notes are filled in, including what
+   wasn't tested.
+4. `specs/README.md` is updated, and this file if a rule changed.
+
+A change to a done feature updates its spec's scenarios in the same change, or adds a new spec
+if it's a feature of its own. If a spec conflicts with these rules, stop and raise it first.
 
 ## Checking work
 

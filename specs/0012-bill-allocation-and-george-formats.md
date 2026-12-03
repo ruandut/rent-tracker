@@ -1,24 +1,42 @@
-# Bill allocation and invoices
+# 0012 — Bill allocation, and George's two PDF formats
 
-Status: draft, 2026-12-03. Built from George's **detailed statement** for November 2026
-(`GeorgeDetailStatement`, 3 pages). It's the same bill as the summary tax
-invoice, but every charge is itemised and tied to its meter.
+- **Status:** Done (2026-12-03)
+- **Depends on:** 0004, 0011
+- **Django apps:** `bills`, `utilities`
+- **Touches:** frontend / backend
+- **Release:** minor, 0.3.0 with 0013 (migrations); no new Compose contents
 
-## What Ruan asked for
+Written as a draft spec on 2026-12-03 from George's **detailed statement** for November 2026
+(`GeorgeDetailStatement`, 3 pages), and built the same day. It's the same bill as the summary tax
+invoice, but every charge is itemised and tied to its meter. Invoices, first planned in this
+spec, are now 0013 and 0014.
+
+## Why
+Ruan's units don't pay for everything on the bill: the owner covers rates and electricity. Ruan
+asked to:
 
 1. In a bill template, choose for every charge where it goes: **split** between the units,
    **one unit**, or the **owner**. Example: rates & taxes and electricity basic/amperage go to
    the owner, because the owner covers them, not the renters.
 2. Use the detailed statement's per-meter figures, so water and electricity are charged to the
    meter that incurred them.
-3. Saving a bill **creates invoices**: one per unit and one for the owner, shown on the bill,
-   and each can be **marked paid**.
 
-## What the detailed statement prints
+George sends two PDFs: the usual tax invoice and a detailed statement Ruan has to request. Ruan
+also asked whether the usual one is enough.
+
+## Scope
+- In: allocation per template section and item; an owner's share on bills; journals as lines;
+  reading both George formats, picked automatically; per-meter water from the tax invoice.
+- Out (later specs): invoices (0013); paying the municipality from here (still a ledger
+  transaction).
+
+## Design notes
+
+### What the detailed statement prints
 
 Each line has a date, details, excl VAT, VAT and incl VAT. Sections end in a Sub Total.
 
-### Month's levies (R5 514.49)
+#### Month's levies (R5 514.49)
 
 | Section | Line | Meter | Excl | VAT | Incl |
 |---|---|---|---:|---:|---:|
@@ -46,7 +64,7 @@ up to the line, and the reader checks that.
 "Prepaid Domestic >20 Amps". The 20 A meter (11111111111) has none and isn't on this statement.
 So when electricity is split, it goes to the 40 A meter's unit, not half to each.
 
-### Journals (R8 942.20)
+#### Journals (R8 942.20)
 
 Balances moved onto this account on transfer of ownership, plus a deposit:
 
@@ -60,7 +78,7 @@ Balances moved onto this account on transfer of ownership, plus a deposit:
 
 Amount due: R5 514.49 levies + R8 942.20 journals = **R14 456.69**. Due 2026-12-20.
 
-### The normal (summary) bill gives the same per-meter figures
+#### The normal (summary) bill gives the same per-meter figures
 
 The summary tax invoice (`20261126_…PDF`, what the reader handles today) lists the water charges
 by tariff band, without naming meters. The rows can still be traced to meters, and doing that
@@ -120,9 +138,9 @@ None of these change who pays what under Ruan's setup, so **the normal bill is e
 month**. This is proven on one month's pair. The checks above are what catch a month that
 doesn't follow the pattern.
 
-## 1. Where each charge goes
+### Where each charge goes
 
-### Template
+#### Template
 
 Every section gets a default `allocation`, and every item can override it. Both live in the
 template's `definition` JSON. Bills copy it into `layout`, so changing a template never changes
@@ -158,7 +176,7 @@ shows it as invalid until a new one is picked.
 
 **Owner** puts the line on the bill's owner share.
 
-### Journals become lines
+#### Journals become lines
 
 - New `BillLine.ChargeType.JOURNAL` ("Journal / balance moved in"). The reader turns each journal
   into a line in its service's section, keeping its own date and details.
@@ -169,7 +187,7 @@ shows it as invalid until a new one is picked.
 - The checks compare non-journal lines with Total Levies for the Month, and all lines with the
   amount due.
 
-### Bill model
+#### Bill model
 
 - `BillUnit.rental_unit` becomes nullable. A share with no unit is the **owner's share**. At
   most one per bill (conditional unique constraint). The editor labels it "Owner".
@@ -179,7 +197,7 @@ shows it as invalid until a new one is picked.
   still go where they're told.
 - Lines carry a date (`charged_on`), because a journal's date differs from the statement's.
 
-### Utilities records
+#### Utilities records
 
 - Usage (kL) stays with the meter's unit whoever pays, so consumption history stays true.
 - A reading's `cost` is what that unit was charged for the utility, which can be nothing.
@@ -187,7 +205,7 @@ shows it as invalid until a new one is picked.
   "Owner" under Charges. Electricity paid entirely by the owner makes no unit reading, since a
   prepaid meter has no usage to record.
 
-### Reader: both George formats, picked automatically
+#### Reader: both George formats, picked automatically
 
 `read_bill()` looks at the text and picks the reader, so you upload whichever PDF you have:
 
@@ -199,14 +217,14 @@ shows it as invalid until a new one is picked.
 
 The draft panel says which format it read ("Read as George detailed statement").
 
-#### Summary invoice: journals
+##### Summary invoice: journals
 
 The summary invoice's journals column is read into one journal line per service, incl VAT
 (e.g. "Journal: Property Rates", R1 459.88). Each is split into excl and VAT at 15% for services
 that carry VAT. The check is that the journal lines' VAT plus the month's VAT equals the printed
 VAT due (R337.86 + R522.51 = R860.37). The deposit is VAT-free.
 
-#### Detailed statement
+##### Detailed statement
 
 What it parses:
 
@@ -239,7 +257,7 @@ invoices; only the rates rebates and journal descriptions may differ. For the fi
 statements' text with the name, postal and street address, SG
 number and account and invoice numbers replaced (CLAUDE.md: real addresses don't go in the repo).
 
-### Worked example (November, Ruan's setup)
+#### Worked example (November, Ruan's setup)
 
 The unit names depend on which meters are linked to which unit under Meters.
 
@@ -253,69 +271,113 @@ The unit names depend on which meters are linked to which unit under Meters.
 When journals are invoiced, the invoices add up to exactly what's owed to the municipality.
 That makes a useful check on the bill page.
 
-## 2. Invoices
+## Scenarios
 
-### Model: new app `apps.invoices`
+The examples use the November 2026 pair: the house has water meter WM1001, the flat WM2002 and
+the 40 A electricity meter.
 
-`Invoice(TenantModel)`:
+### AT-0012-01 — The owner has a share of its own
+- When I log a bill with an owner's share holding the rates
+- Then the share is labelled Owner, and its rates become a charge with no unit, listed as Owner
 
-| Field | Notes |
-|---|---|
-| `bill` | FK, PROTECT. A bill with a paid invoice can't be deleted. Deleting the bill deletes its unpaid invoices first |
-| `rental_unit` | FK, null = the owner's invoice. PROTECT |
-| `number` | `realm_unique`, e.g. `2026-11-01`: the bill's period, then a sequence |
-| `period` | The bill's period |
-| `issued_on`, `due_on` | `due_on` defaults to the bill's due date (open question 3) |
-| `amount_excl`, `vat`, `total` | |
-| `lines` | JSON snapshot: section label, date, description, meter, usage, excl, VAT, total. This is what the invoice said, even if the bill is edited later |
-| `paid_on` | Date, null = unpaid |
-| `transaction` | Optional FK to a ledger `Transaction`, SET_NULL, same realm |
-| `notes` | |
+### AT-0012-02 — Owner shares are checked
+- When a bill has two owner's shares, an owner's share that's also a unit's, or a share with
+  neither
+- Then it's refused, saying why
 
-Constraints: one invoice per (bill, unit), and one owner invoice per bill (conditional unique).
+### AT-0012-03 — Templates say where charges go
+- When I set a section to one unit, an item in it to the owner, and leave another section split
+- Then the template keeps each of those
 
-### Generation
+### AT-0012-04 — Broken allocations are refused
+- When an allocation is "one unit" with no unit or a unit not in my realm, or goes somewhere
+  unknown
+- Then the template is refused
 
-- A `bill_saved` receiver in `apps.invoices` (same pattern as utilities) makes one invoice per
-  share with lines, keyed on (bill, unit). A share with no lines gets no invoice.
-- Re-saving updates **unpaid** invoices in place, keeping their numbers. Unpaid invoices for
-  shares that are gone are deleted.
-- If a save would change a **paid** invoice's lines or total, or remove it, the save fails with
-  "Unit 2's invoice 2026-11-02 is marked paid. Mark it unpaid first." The receiver raises, so the
-  whole save rolls back.
-- Bills saved before this feature get no invoices automatically. Their page offers a
-  **Create invoices** button (`POST /api/bills/{id}/invoices/`) that runs the same generation.
+### AT-0012-05 — The format is told from the text
+- When I upload either November PDF
+- Then the draft says which format it read, and every check passes
 
-### API
+### AT-0012-06 — Both formats read the same header
+- Then both give the same account number, dates and amounts
 
-- `GET /api/invoices/`: filtered through `apps/core/filters.py` (date range, rental unit), plus
-  `status=paid|unpaid` and `owner=true`.
-- `GET /api/invoices/{id}/`
-- `POST /api/invoices/{id}/pay/` `{paid_on, transaction?}` and `POST /api/invoices/{id}/unpay/`
-- `GET /api/bills/{id}/` gains `invoices`: id, number, unit (or null), total, paid_on.
-- Invoices aren't edited directly. You edit the bill.
-- Realm-isolation tests: lists, detail 404, and `transaction` can't point into another realm.
+### AT-0012-07 — Water is charged to each meter
+- When I upload either format
+- Then each meter has its own basic, free water and metered lines, to the cent, with its usage
+  (9 kL and 51 kL)
 
-### UI
+### AT-0012-08 — Electricity is the 40 A meter's
+- Then the electricity charge is on the 40 A meter, and the 20 A meter has none
 
-- **Template editor:** a "Goes to" select per section (Split between units / One unit… / Owner),
-  with a unit picker for One unit. Each item has the same select plus "Same as section".
-  Journals get their own row so they can be sent somewhere other than owner.
-- **Bill editor:** the Owner share appears beside the units. Lines can still be moved by hand.
-  The PDF draft places lines by allocation.
-- **Bill page:** a new **Invoices** section with one row per unit and one for the owner: number,
-  total and an Unpaid/Paid status chip (paid date shown), plus a **Mark paid** or **Mark unpaid**
-  action. A row expands to show its lines. A footer row shows the invoices' sum next to the
-  bill's amount due. Mark paid opens a small dialog with the date (default today) and an
-  optional transaction to link. The transaction picker suggests income for that unit near the
-  due date. Uses one-line rows with `flexCell`. On phones the rows become stacked cards.
-  Colours work in light and dark mode.
-- **Invoices page** (`/invoices`, in the nav): every invoice, with the shared date and unit
-  filters, a status filter, and a stat card for the total still unpaid.
+### AT-0012-09 — Both formats split the same way
+- Given rates and electricity go to the owner and the rest is split
+- Then the house owes R1 059.05, the flat R2 492.90 and the owner R10 904.74, with R8 942.20 of
+  journals, from either format
 
-## Phase 1 as built (2026-12-03)
+### AT-0012-10 — The detailed statement itemises rebates and journals
+- When I upload the detailed statement
+- Then the rates rebates are their own lines, and each journal keeps its date and details
 
-Built as above, with these decisions made along the way:
+### AT-0012-11 — The tax invoice's journals split out VAT
+- When I upload the tax invoice
+- Then each journal is split into excl and VAT, matching the detailed statement
+
+### AT-0012-12 — Untraceable water is split by kL
+- When the tax invoice's water rows can't be traced to meters
+- Then a check fails asking for the detailed statement, and water is shared by kL as before
+
+### AT-0012-13 — A statement that doesn't add up fails
+- When a detailed statement's line or section doesn't add up
+- Then the matching check fails
+
+### AT-0012-14 — A detailed statement saves with the owner's share
+- When I save the detailed statement's draft
+- Then the month's total and journals are kept apart, the owner's rates are a charge with no
+  unit, journals make no charges, and each unit's water reading has its own usage and cost
+
+### AT-0012-15 — Journals go to the owner
+- When I upload the tax invoice
+- Then its journals are lines on the owner's share, and with them the lines come to the amount
+  due
+
+### AT-0012-16 — Journals are counted apart from the month
+- When a bill has a journal on the owner's share
+- Then the bill's total is the month's levies, its journals are counted separately with their
+  own date, and they make no charge or reading
+
+### AT-0012-17 — One unit gets what its allocation names
+- Given refuse goes to the flat
+- Then the flat gets all of it
+
+### AT-0012-18 — A gone unit splits instead
+- Given refuse goes to a unit that no longer exists
+- Then it's split, with a note saying so
+
+### AT-0012-19 — An item overrides its section
+- Given water is split but its free-water item goes to the owner
+- Then both meters' free water is on the owner's share
+
+### AT-0012-20 — Journals can go elsewhere
+- Given an item sends rates journals to be split
+- Then they're split between the units instead of going to the owner
+
+### AT-0012-21 — Usage stays with the unit when the owner pays
+- Given the owner pays for water
+- Then each meter's usage still lands on its own unit, with no cost to it
+
+## Decisions
+- Ruan's setup: property rates → owner; electricity → owner; water, waste disposal and
+  sanitation → split; journals → owner.
+- Journals on invoices go on the **owner's** invoice, so all invoices add up to the amount due
+  (Ruan accepted the recommended answer). They're the previous owner's balances moved over at
+  transfer, plus the water deposit, not anything the tenants used.
+- One owner per realm, for now; owners as beneficiaries could come later.
+- **The usual tax invoice is enough each month.** Its water bands trace to each meter to the
+  cent, so Ruan doesn't need to request the detailed statement unless the water check fails.
+  Proven on one month's pair.
+
+## Implementation notes
+Built as designed, with these decisions made along the way:
 
 - **Which unit gets a split's odd cent:** the unit with the lowest id. Units are ordered by id,
   not by meter, because the two formats print different meters in different orders (the 20 A
@@ -337,94 +399,9 @@ setting, reading the detailed statement into three tabs with all checks green, a
 were all checked. Not tested: the tax invoice uploaded through the browser (only through the
 tests), and any month other than November 2026.
 
-## Phase 2 as built (2026-12-03)
-
-Built as above, in `apps/invoices`, except:
-
-- **A bill's invoices come from `GET /api/invoices/?bill=<id>`, not from the bill itself.** That
-  keeps imports one way (invoices → bills), as utilities already does.
-- **Deleting a bill:** `Invoice.bill` is CASCADE, guarded by a `pre_delete` receiver that refuses
-  while any invoice is paid. Bill deletion runs in a savepoint, so the refusal rolls back cleanly.
-- **What counts as changing a paid invoice:** any change to its copied lines (including a
-  description) or its total. Changes to the other shares still save.
-- **Numbers aren't reused:** a removed unpaid invoice's number stays free, and new ones take the
-  lowest free number for the month.
-- **Invoice endpoints:** only GET and the `pay` / `unpay` actions. POST, PATCH, PUT and DELETE
-  return 405.
-- **The payment picker** offers the unit's income within 60 days either side of the due date;
-  for the owner, every transaction in that window.
-
-Tested: 303 backend tests pass, including realm isolation for invoices and for paying with
-another realm's transaction. In the browser, against the dev database:
-
-- Making invoices for a bill logged before this change.
-- Marking one paid with a linked payment. The dialog doesn't submit the bill form.
-- Editing that invoice's share: the save is refused, with the message.
-- Marking it unpaid, then saving: the invoice updates in place.
-
-Not tested: overdue colouring (no overdue invoice in the dev data).
-
-## Phase 3 as built (2026-12-03)
-
-`/invoices`, in the sidebar under Municipal bills, lists every invoice in the shared date range
-and unit filter. It has stat cards for what's still unpaid, overdue and paid, a Show filter
-(all, unpaid, paid, the owner's), and Mark paid on each unpaid row. A row opens its bill. The
-stat cards always cover the whole date range; the Show filter only narrows the table.
-
-Checked in the browser, against the dev database: the list, Mark paid from a row (without
-also opening the bill), the Paid filter, and no sideways scrolling at 587 px wide. Not
-checked: overdue rows (no overdue invoice in the dev data).
-
-## Invoice PDFs and templates (2026-12-03, after 0.3.0)
-
-Ruan needed each invoice as a PDF, with payment details, to send to the tenant.
-
-- **Invoice templates** (`/invoice-templates`, in the sidebar next to Municipal templates) hold
-  who invoices come from (name, address, email, phone), where to pay (bank, holder, account
-  number, branch code, account type) and a note at the bottom. A template is for chosen units.
-  A unit is on at most one template. Each realm has one **default**, which every other unit
-  and the owner's invoice use; it can be swapped for another but never deleted. Existing realms
-  get an empty default from the migration, new ones when they're created.
-- **Fill from payment method:** bank accounts under Payment methods can now hold an account
-  holder, full account number and branch code. Picking one in a template copies those, the
-  bank and the account type into the template. It's a copy, not a link.
-- **Tenants:** rental units have an optional tenant name and email. The PDF is made out to the
-  tenant (with the unit and its address), or to the unit's name when there's no tenant.
-- **The PDF** (`GET /api/invoices/<id>/pdf/`, built with ReportLab, no system libraries) has
-  the sender, the invoice number, issue and due dates, Bill to, each line (with meter, usage
-  and journal date), totals, and How to pay with the invoice number as the reference. A paid
-  invoice is headed PAID, and shows when it was paid instead of how to pay. Without bank
-  details it says to ask for them.
-- **The screens:** a PDF button on every invoice on the bill page and `/invoices`. A notice
-  names any template the shown invoices use that has no bank details.
-
-Migrations: `ledger.0008` (tenant on units, bank details on payment methods) and
-`invoices.0002` (invoice templates, plus a default for each realm). Minor release.
-
-## Phases
-
-1. Format detection, the detailed-statement reader, per-meter water from the summary invoice,
-   journals as lines, allocation in templates, the owner share,
-   and nullable units on `MunicipalCharge`, with migrations. Existing templates get
-   `{"to": "split"}` (journals: owner), so nothing changes for the month's levies until Ruan
-   sets it. Minor release (it has migrations).
-2. Invoices: model, generation, bill-page section, mark paid/unpaid, Create invoices for old
-   bills.
-3. The `/invoices` list page.
-
-Out of scope: invoice PDFs, emailing or Telegramming invoices to tenants, partial payments,
-paying the municipality from here (that's still a ledger transaction).
-
-## Open questions (recommended answer first)
-
-1. **Journals on invoices:** put them on the **owner's invoice**, so all invoices add up to the
-   amount due? Or leave them off invoices, as notes like today? Recommended: the owner's
-   invoice. They're the previous owner's balances moved over at transfer plus the water deposit,
-   not anything the tenants used.
-2. **Mark paid:** **date plus an optional link to an existing transaction**, or also create the
-   income transaction? Recommended: link only for now, because creating one means choosing an
-   account every time.
-3. **Tenant due date:** the **bill's due date**, or a fixed day each month (e.g. the 1st)?
-   Recommended: the bill's due date.
-4. **One owner per realm**, or owners as beneficiaries (e.g. a partner who covers half)?
-   Recommended: one owner now. Beneficiaries could be added later without changing invoices.
+- **Tests:** `apps/bills/test_george_formats.py`, plus the owner's-share and allocation tests in
+  `apps/bills/test_bills.py` and the journal test in `apps/bills/test_pdf_reader.py`. Realm
+  isolation (templates can't send charges to another realm's units) in
+  `apps/realms/test_isolation.py`.
+- **Code:** `apps/bills/allocation.py` (`allocation_for`), `apps/bills/pdf_reader.py`
+  (`read_bill`, the detailed-statement reader, `lay_out`), `apps/utilities/services.py`.

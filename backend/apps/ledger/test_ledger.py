@@ -35,18 +35,18 @@ def setup(realm):
     return {"unit_a": unit_a, "unit_b": unit_b, "bank": bank, "wife": wife, "tag": maintenance}
 
 
-def test_requires_auth(realm):
+def test_at_0001_01_signed_out_requests_are_refused(realm):
     assert APIClient().get("/api/transactions/").status_code == 401
 
 
-def test_maintenance_tag_is_seeded_and_protected(api):
+def test_at_0001_07_the_maintenance_tag_is_always_there(api):
     tag = Tag.objects.get(name="maintenance")
     assert tag.is_system
     assert api.delete(f"/api/tags/{tag.id}/").status_code == 400
     assert api.patch(f"/api/tags/{tag.id}/", {"color": "red"}).status_code == 200
 
 
-def test_transactions_filter_by_range_and_unit(api, setup):
+def test_at_0001_04_lists_follow_the_date_range_and_unit(api, setup):
     rows = api.get("/api/transactions/", {"date_from": "2026-02-01"}).json()
     assert len(rows) == 2
     rows = api.get("/api/transactions/", {"unit": setup["unit_a"].id}).json()
@@ -54,7 +54,7 @@ def test_transactions_filter_by_range_and_unit(api, setup):
     assert api.get("/api/transactions/", {"date_from": "nope"}).status_code == 400
 
 
-def test_create_transaction_with_beneficiary_and_tags(api, setup):
+def test_at_0001_02_an_expense_records_who_and_its_tags(api, setup):
     res = api.post(
         "/api/transactions/",
         {
@@ -75,7 +75,7 @@ def test_create_transaction_with_beneficiary_and_tags(api, setup):
     assert bad.status_code == 400
 
 
-def test_description_is_optional(api, setup):
+def test_at_0001_03_a_description_is_optional(api, setup):
     body = {
         "kind": "expense",
         "amount": "10",
@@ -91,14 +91,14 @@ def test_description_is_optional(api, setup):
     )
 
 
-def test_payment_method_balance_and_protected_delete(api, setup):
+def test_at_0001_05_an_account_keeps_its_all_time_balance(api, setup):
     [method] = api.get("/api/payment-methods/", {"unit": setup["unit_a"].id}).json()
     assert method["balance"] == 1600.0  # all-time, ignores filters
     assert (method["income"], method["expense"]) == (500.0, 200.0)
     assert api.delete(f"/api/payment-methods/{setup['bank'].id}/").status_code == 400
 
 
-def test_dashboard_totals(api, setup):
+def test_at_0001_06_the_dashboard_totals_the_range_by_month_and_tag(api, setup):
     data = api.get("/api/dashboard/", {"date_from": "2026-01-01", "date_to": "2026-12-31"}).json()
     assert data["balance"] == 1600.0
     assert data["range"] == {"income": 800.0, "expense": 200.0, "net": 600.0}
@@ -106,7 +106,7 @@ def test_dashboard_totals(api, setup):
     assert data["by_tag"][0]["name"] == "maintenance"
 
 
-def test_annotated_lists_keep_name_order(api, setup, realm):
+def test_at_0001_08_lists_stay_in_name_order(api, setup, realm):
     Tag.objects.create(realm=realm, name="aaa")
     Tag.objects.create(realm=realm, name="zzz")
     names = [t["name"] for t in api.get("/api/tags/").json()]
@@ -131,7 +131,7 @@ def transfer_body(setup, savings, **overrides):
     }
 
 
-def test_transfer_moves_balances_without_touching_income_or_expense(api, setup, savings):
+def test_at_0005_01_a_transfer_moves_money_without_being_income_or_expense(api, setup, savings):
     res = api.post("/api/transactions/", transfer_body(setup, savings), format="json")
     assert res.status_code == 201, res.json()
     assert res.json()["transfer_to_name"] == "Savings"
@@ -148,7 +148,7 @@ def test_transfer_moves_balances_without_touching_income_or_expense(api, setup, 
     assert data["recent"][0]["kind"] == "transfer"
 
 
-def test_balance_is_not_inflated_by_several_transactions_and_transfers(api, setup, savings, realm):
+def test_at_0005_02_balances_count_each_transfer_once(api, setup, savings, realm):
     """Summing transfers in over the same join as `transactions` would repeat rows."""
     for amount in ("100", "150"):
         body = transfer_body(setup, savings, amount=amount)
@@ -166,7 +166,7 @@ def test_balance_is_not_inflated_by_several_transactions_and_transfers(api, setu
     assert (saved["income"], saved["moved_in"]) == (30.0, 250.0)
 
 
-def test_transfer_totals_follow_the_date_filter_but_balance_does_not(api, setup, savings):
+def test_at_0005_03_moved_totals_follow_the_dates_balance_does_not(api, setup, savings):
     api.post("/api/transactions/", transfer_body(setup, savings), format="json")
     params = {"date_to": "2026-02-28"}
     saved = api.get(f"/api/payment-methods/{savings.id}/", params).json()
@@ -175,7 +175,7 @@ def test_transfer_totals_follow_the_date_filter_but_balance_does_not(api, setup,
     assert [r["moved_out"] for r in rows] == [0.0, 0.0]
 
 
-def test_transfer_needs_two_different_accounts(api, setup, savings):
+def test_at_0005_04_a_transfer_needs_two_different_accounts(api, setup, savings):
     missing = transfer_body(setup, savings, transfer_to=None)
     res = api.post("/api/transactions/", missing, format="json")
     assert res.status_code == 400 and "transfer_to" in res.json()
@@ -184,7 +184,7 @@ def test_transfer_needs_two_different_accounts(api, setup, savings):
     assert res.status_code == 400 and "transfer_to" in res.json()
 
 
-def test_transfer_drops_unit_beneficiary_and_tags(api, setup, savings):
+def test_at_0005_05_a_transfer_has_no_unit_beneficiary_or_tags(api, setup, savings):
     body = transfer_body(
         setup,
         savings,
@@ -196,7 +196,7 @@ def test_transfer_drops_unit_beneficiary_and_tags(api, setup, savings):
     assert (res["rental_unit"], res["beneficiary"], res["tags"]) == (None, None, [])
 
 
-def test_changing_kind_keeps_transfer_fields_consistent(api, setup, savings):
+def test_at_0005_06_changing_kind_keeps_the_fields_consistent(api, setup, savings):
     row = api.post("/api/transactions/", transfer_body(setup, savings), format="json").json()
     res = api.patch(f"/api/transactions/{row['id']}/", {"kind": "expense"}, format="json")
     assert res.status_code == 200, res.json()
@@ -213,7 +213,7 @@ def test_changing_kind_keeps_transfer_fields_consistent(api, setup, savings):
     assert api.patch(f"/api/transactions/{row['id']}/", {"kind": "transfer"}).status_code == 400
 
 
-def test_payment_method_filter_finds_both_sides_of_a_transfer(api, setup, savings):
+def test_at_0005_07_both_accounts_list_the_transfer(api, setup, savings):
     row = api.post("/api/transactions/", transfer_body(setup, savings), format="json").json()
     rows = api.get("/api/transactions/", {"payment_method": savings.id}).json()
     assert [r["id"] for r in rows] == [row["id"]]
@@ -224,12 +224,12 @@ def test_payment_method_filter_finds_both_sides_of_a_transfer(api, setup, saving
     ]
 
 
-def test_account_that_received_a_transfer_cannot_be_deleted(api, setup, savings):
+def test_at_0005_08_an_account_that_received_money_stays(api, setup, savings):
     api.post("/api/transactions/", transfer_body(setup, savings), format="json")
     assert api.delete(f"/api/payment-methods/{savings.id}/").status_code == 400
 
 
-def test_database_rejects_a_malformed_transfer(setup, savings, realm):
+def test_at_0005_09_the_database_refuses_a_malformed_transfer(setup, savings, realm):
     bank = setup["bank"]
     common = {"amount": Decimal("1"), "date": date(2026, 3, 1), "payment_method": bank}
     for bad in (
