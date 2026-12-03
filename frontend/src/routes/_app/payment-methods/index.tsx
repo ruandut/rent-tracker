@@ -32,6 +32,9 @@ type Form = {
   kind: PaymentMethodKind;
   institution: string;
   last4: string;
+  account_holder: string;
+  account_number: string;
+  branch_code: string;
   opening_balance: string;
   is_active: boolean;
   notes: string;
@@ -42,6 +45,9 @@ const toForm = (row?: PaymentMethod): Form => ({
   kind: row?.kind ?? "bank_account",
   institution: row?.institution ?? "",
   last4: row?.last4 ?? "",
+  account_holder: row?.account_holder ?? "",
+  account_number: row?.account_number ?? "",
+  branch_code: row?.branch_code ?? "",
   opening_balance: row ? String(row.opening_balance) : "0",
   is_active: row?.is_active ?? true,
   notes: row?.notes ?? "",
@@ -194,6 +200,38 @@ function PaymentMethodsPage() {
             />
           </Field>
         </div>
+        {(form.kind === "bank_account" || form.kind === "savings_account") && (
+          <div className="grid gap-3 rounded-lg border p-3">
+            <p className="text-xs text-muted-foreground">
+              Only needed for an account tenants pay into: invoice templates can be filled from it.
+            </p>
+            <Field label="Account holder" htmlFor="pm-holder">
+              <Input
+                id="pm-holder"
+                value={form.account_holder}
+                onChange={(e) => set("account_holder", e.target.value)}
+              />
+            </Field>
+            <div className="grid grid-cols-2 gap-3">
+              <Field label="Account number" htmlFor="pm-account">
+                <Input
+                  id="pm-account"
+                  inputMode="numeric"
+                  value={form.account_number}
+                  onChange={(e) => set("account_number", e.target.value)}
+                />
+              </Field>
+              <Field label="Branch code" htmlFor="pm-branch">
+                <Input
+                  id="pm-branch"
+                  inputMode="numeric"
+                  value={form.branch_code}
+                  onChange={(e) => set("branch_code", e.target.value)}
+                />
+              </Field>
+            </div>
+          </div>
+        )}
         <label className="flex items-center gap-2 text-sm">
           <input
             type="checkbox"

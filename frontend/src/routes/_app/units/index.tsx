@@ -25,11 +25,20 @@ export const Route = createFileRoute("/_app/units/")({
   component: UnitsPage,
 });
 
-type Form = { name: string; address: string; notes: string; is_active: boolean };
+type Form = {
+  name: string;
+  address: string;
+  tenant_name: string;
+  tenant_email: string;
+  notes: string;
+  is_active: boolean;
+};
 
 const toForm = (row?: RentalUnit): Form => ({
   name: row?.name ?? "",
   address: row?.address ?? "",
+  tenant_name: row?.tenant_name ?? "",
+  tenant_email: row?.tenant_email ?? "",
   notes: row?.notes ?? "",
   is_active: row?.is_active ?? true,
 });
@@ -131,6 +140,24 @@ function UnitsPage() {
             onChange={(e) => set("address", e.target.value)}
           />
         </Field>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Field label="Tenant" htmlFor="u-tenant">
+            <Input
+              id="u-tenant"
+              placeholder="Who invoices go to"
+              value={form.tenant_name}
+              onChange={(e) => set("tenant_name", e.target.value)}
+            />
+          </Field>
+          <Field label="Tenant's email" htmlFor="u-tenant-email">
+            <Input
+              id="u-tenant-email"
+              type="email"
+              value={form.tenant_email}
+              onChange={(e) => set("tenant_email", e.target.value)}
+            />
+          </Field>
+        </div>
         <label className="flex items-center gap-2 text-sm">
           <input
             type="checkbox"

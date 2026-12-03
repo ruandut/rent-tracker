@@ -15,8 +15,9 @@ from rest_framework.exceptions import ValidationError
 
 from apps.bills.models import Bill, BillUnit
 from apps.bills.signals import bill_saved
+from apps.realms.signals import realm_created
 
-from .models import ZERO, Invoice
+from .models import ZERO, Invoice, InvoiceTemplate
 
 
 def snapshot(bill: Bill, share: BillUnit) -> list[dict]:
@@ -138,3 +139,8 @@ def keep_paid(sender, instance: Bill, **kwargs):
                 "before deleting the bill."
             }
         )
+
+
+@receiver(realm_created, dispatch_uid="invoices.set_up_realm")
+def set_up_realm(sender, realm, **kwargs):
+    InvoiceTemplate.default_for(realm)

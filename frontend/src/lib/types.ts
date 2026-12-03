@@ -6,6 +6,9 @@ export type RentalUnit = {
   id: Id;
   name: string;
   address: string;
+  /** Who the unit's invoices are made out to. */
+  tenant_name: string;
+  tenant_email: string;
   notes: string;
   is_active: boolean;
   income: number;
@@ -26,6 +29,10 @@ export type PaymentMethod = {
   kind: PaymentMethodKind;
   institution: string;
   last4: string;
+  /** Bank details for an account tenants pay into; invoice templates can be filled from them. */
+  account_holder: string;
+  account_number: string;
+  branch_code: string;
   opening_balance: number;
   is_active: boolean;
   notes: string;
@@ -278,7 +285,29 @@ export type Invoice = {
   paid_on: string | null;
   transaction: Id | null;
   transaction_description: string | null;
+  /** The invoice template its PDF uses. */
+  template: { id: Id; name: string; has_payment_details: boolean };
   notes: string;
+};
+
+/** Who a unit's invoices come from and where its tenant pays, printed on its invoice PDFs. */
+export type InvoiceTemplate = {
+  id: Id;
+  name: string;
+  /** Used for units no other template names, and for the owner's invoice. */
+  is_default: boolean;
+  rental_units: Id[];
+  from_name: string;
+  from_address: string;
+  email: string;
+  phone: string;
+  bank_name: string;
+  account_holder: string;
+  account_number: string;
+  branch_code: string;
+  account_type: string;
+  footer: string;
+  has_payment_details: boolean;
 };
 
 export type MeterKind = "water" | "electricity";

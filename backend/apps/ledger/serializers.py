@@ -12,7 +12,17 @@ class RentalUnitSerializer(RealmScopedSerializer):
 
     class Meta:
         model = RentalUnit
-        fields = ["id", "name", "address", "notes", "is_active", "income", "expense"]
+        fields = [
+            "id",
+            "name",
+            "address",
+            "tenant_name",
+            "tenant_email",
+            "notes",
+            "is_active",
+            "income",
+            "expense",
+        ]
 
 
 class PaymentMethodSerializer(RealmScopedSerializer):
@@ -31,6 +41,9 @@ class PaymentMethodSerializer(RealmScopedSerializer):
             "kind",
             "institution",
             "last4",
+            "account_holder",
+            "account_number",
+            "branch_code",
             "opening_balance",
             "is_active",
             "notes",

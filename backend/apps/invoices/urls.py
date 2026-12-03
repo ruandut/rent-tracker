@@ -5,6 +5,7 @@ from . import views
 
 router = DefaultRouter(trailing_slash=True)
 router.register("invoices", views.InvoiceViewSet, basename="invoice")
+router.register("invoice-templates", views.InvoiceTemplateViewSet, basename="invoice-template")
 
 urlpatterns = [
     *router.urls,

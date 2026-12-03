@@ -1,5 +1,13 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronDown, ChevronRight, CircleCheck, FileText } from "lucide-react";
+import { Link } from "@tanstack/react-router";
+import {
+  ChevronDown,
+  ChevronRight,
+  CircleAlert,
+  CircleCheck,
+  Download,
+  FileText,
+} from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { toast } from "sonner";
 
@@ -14,12 +22,71 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { api } from "@/lib/api";
+import { api, apiBlob } from "@/lib/api";
 import { formatDate, formatMoney, parseLocal, toIso, today } from "@/lib/format";
 import type { Bill, Invoice, Transaction } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 const cents = (value: number | string) => Math.round(Number(value) * 100);
+
+/** Saves the invoice's PDF, to send to the tenant. Files come through fetch to carry the JWT. */
+export function DownloadInvoiceButton({ invoice, label }: { invoice: Invoice; label?: boolean }) {
+  const download = useMutation({
+    mutationFn: () => apiBlob(`/api/invoices/${invoice.id}/pdf/`),
+    onSuccess: (blob) => {
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `Invoice ${invoice.number} ${invoice.rental_unit_name}.pdf`;
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 10_000);
+    },
+    onError: (error) => toast.error(error.message),
+  });
+  return (
+    <Button
+      type="button"
+      variant="ghost"
+      size={label ? "sm" : "icon-sm"}
+      aria-label={`Download ${invoice.number} as a PDF`}
+      title="Download PDF"
+      disabled={download.isPending}
+      onClick={(e) => {
+        // Rows that open their bill shouldn't open it too.
+        e.stopPropagation();
+        download.mutate();
+      }}
+    >
+      <Download />
+      {label && "PDF"}
+    </Button>
+  );
+}
+
+/** Names the invoice templates these invoices use that don't say where to pay yet. */
+export function PaymentDetailsNotice({ invoices }: { invoices: Invoice[] }) {
+  const missing = [
+    ...new Set(
+      invoices
+        .filter((invoice) => !invoice.template.has_payment_details)
+        .map((invoice) => invoice.template.name),
+    ),
+  ];
+  if (!missing.length) return null;
+  const names = missing.join(", ");
+  return (
+    <p className="flex gap-2 text-sm text-amber-700 dark:text-amber-400">
+      <CircleAlert className="mt-0.5 size-4 shrink-0" />
+      <span>
+        {missing.length === 1 ? `The ${names} invoice template has` : `The ${names} templates have`}{" "}
+        no bank details, so those PDFs won't say where to pay.{" "}
+        <Link to="/invoice-templates" className="underline">
+          Add them under Invoice templates
+        </Link>
+      </span>
+    </p>
+  );
+}
 
 /** Paid (and when), or unpaid and due when; overdue once the due date has passed. */
 export function InvoiceStatus({ invoice }: { invoice: Invoice }) {
@@ -93,6 +160,7 @@ export function BillInvoices({ bill }: { bill: Bill }) {
           )}
         </h3>
       </div>
+      <PaymentDetailsNotice invoices={rows} />
 
       {invoices.isPending ? (
         <p className="text-sm text-muted-foreground">Loading…</p>
@@ -144,7 +212,8 @@ export function BillInvoices({ bill }: { bill: Bill }) {
                   <span className="text-right font-medium tabular-nums">
                     {formatMoney(Number(invoice.total))}
                   </span>
-                  <div className="col-span-3 flex justify-end sm:col-span-1">
+                  <div className="col-span-3 flex justify-end gap-1 sm:col-span-1">
+                    <DownloadInvoiceButton invoice={invoice} label />
                     {invoice.paid_on ? (
                       <Button
                         type="button"

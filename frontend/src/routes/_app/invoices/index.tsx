@@ -1,9 +1,14 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { CircleCheck } from "lucide-react";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { CircleCheck, LayoutTemplate } from "lucide-react";
 import { useState } from "react";
 
-import { InvoiceStatus, PayDialog } from "@/components/bill-invoices";
+import {
+  DownloadInvoiceButton,
+  InvoiceStatus,
+  PayDialog,
+  PaymentDetailsNotice,
+} from "@/components/bill-invoices";
 import { NativeSelect } from "@/components/form";
 import { EmptyState, flexCell, Page, Stat, TableSkeleton } from "@/components/page";
 import { Button } from "@/components/ui/button";
@@ -51,7 +56,15 @@ function InvoicesPage() {
     <Page
       filters
       description="What each unit, and the owner, owes from the municipal bills. They're made when a bill is saved, and change only through their bill."
+      actions={
+        <Button variant="outline" asChild>
+          <Link to="/invoice-templates">
+            <LayoutTemplate /> Invoice templates
+          </Link>
+        </Button>
+      }
     >
+      <PaymentDetailsNotice invoices={all ?? []} />
       <div className="grid gap-4 sm:grid-cols-3">
         <Stat
           label="Still unpaid"
@@ -117,7 +130,8 @@ function InvoicesPage() {
                   <TableCell className="text-right font-medium tabular-nums">
                     {formatMoney(Number(row.total))}
                   </TableCell>
-                  <TableCell className="w-0 text-right">
+                  <TableCell className="w-0 text-right whitespace-nowrap">
+                    <DownloadInvoiceButton invoice={row} />
                     {!row.paid_on && (
                       <Button
                         type="button"
