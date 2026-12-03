@@ -50,7 +50,7 @@ def test_mfa_is_set_up(db):
     assert settings.MFA_TOTP_ISSUER == "Rent Tracker"
 
 
-def test_signing_in_with_an_app_code_then_using_the_app(api, realm):
+def test_at_0009_01_signing_in_with_an_app_code(api, realm):
     secret, recovery = set_up_app(api)
     assert len(recovery) == 10
 
@@ -76,7 +76,7 @@ def test_signing_in_with_an_app_code_then_using_the_app(api, realm):
     assert refreshed.status_code == 200
 
 
-def test_a_recovery_code_signs_in_once(api):
+def test_at_0009_02_a_recovery_code_works_once(api):
     _, recovery = set_up_app(api)
     for expected in (200, 400):
         token = sign_in().json()["mfa_token"]
@@ -86,11 +86,11 @@ def test_a_recovery_code_signs_in_once(api):
         assert res.status_code == expected
 
 
-def test_without_2fa_sign_in_gives_tokens_straight_away(user):
+def test_at_0009_03_without_2fa_sign_in_is_unchanged(user):
     assert set(sign_in().json()) == {"access", "refresh"}
 
 
-def test_2fa_belongs_to_the_account_not_a_realm(db, user, realm):
+def test_at_0009_04_2fa_belongs_to_the_account(db, user, realm):
     # Someone in no realm (InRealm would answer "no_realm") still manages their 2FA.
     loner = get_user_model().objects.create_user("loner", password="pw")
     assert client_for(loner).get("/api/units/").status_code == 403
@@ -106,7 +106,7 @@ def test_2fa_belongs_to_the_account_not_a_realm(db, user, realm):
     assert APIClient().get(MFA).status_code == 401
 
 
-def test_i_only_see_and_change_my_own_factors(api, user):
+def test_at_0009_06_i_only_see_and_change_my_own_factors(api, user):
     other = get_user_model().objects.create_user("other", password="pw")
     set_up_app(client_for(other))
     assert api.get(MFA).json()["totp"] is None
@@ -115,7 +115,7 @@ def test_i_only_see_and_change_my_own_factors(api, user):
     assert client_for(other).get(MFA).json()["enabled"] is True
 
 
-def test_the_admin_login_asks_for_the_code(db, client):
+def test_at_0009_07_the_admin_login_asks_for_the_code(db, client):
     boss = get_user_model().objects.create_superuser("boss", password="pw")
     secret, _ = set_up_app(client_for(boss))
     res = client.post("/admin/login/", {"username": "boss", "password": "pw"})

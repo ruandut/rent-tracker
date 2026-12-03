@@ -1,21 +1,26 @@
 # Rent Tracker
 
 Tracks money in and out of a rental bank account, plus utilities and municipal charges per unit.
-The [README](README.md) covers the stack, setup, commands and deployment; read it first. These are
-the rules that aren't obvious from the code.
+The [README](README.md) covers the stack, setup, commands and deployment; read it first. Each
+feature's spec, with its acceptance tests, is in [`specs/`](specs/README.md). These are the
+rules that aren't obvious from the code.
 
 ## Git, CI, releases and deployment
 
-The flow: work on `dev` → pull request `dev` → `main` → CI on the PR → merge → CI on `main` → the
-image is published → if `backend/pyproject.toml`'s version is new, that's a release, and the NAS
-can update to it. `main` is always green. The README's "Releases and CI", "Updating" and "Rolling
-back" sections are the user-facing version of this.
+The flow: a spec's branch → pull request into `dev` → CI → merge → pull request `dev` → `main` →
+CI on the PR → merge → CI on `main` → the image is published → if `backend/pyproject.toml`'s
+version is new, that's a release, and the NAS can update to it. `main` is always green. The
+README's "Releases and CI", "Updating" and "Rolling back" sections are the user-facing version of
+this.
 
-- **CI** (`.github/workflows/ci.yml`) runs on every pull request and on every push to `main`, as
-  two jobs side by side: `lint` (ruff check and format, installing only the `lint` dependency
+- **CI** (`.github/workflows/ci.yml`) runs on every pull request and on every push to `main`. Its
+  jobs run side by side: `source` (pull requests only: fails a pull request into `main` that
+  isn't from this repo's `dev`), `lint` (ruff check and format, installing only the `lint` dependency
   group; the frontend's `vp build` and `vp check`; `docker buildx build --check .`) and `test`
   (pytest against a Postgres 18 service, with throwaway secrets). A newer push to the same ref
   cancels the older run.
+- **Actions are pinned to commit SHAs**, with the version in a comment (`@<sha> # v4.4.0`).
+  Add new ones the same way; Dependabot (`.github/dependabot.yml`) bumps them weekly on `dev`.
 - **Publish image** (`.github/workflows/publish-image.yml`) runs when CI finishes on a push to
   `main`, and only if it passed. It builds that commit once and pushes `main` and
   `sha-<commit>`. If `v<version>` isn't a tag yet, the same run is a release: it adds `X.Y.Z`,
@@ -24,7 +29,8 @@ back" sections are the user-facing version of this.
   "Run workflow" on `main` rebuilds by hand.
 - **The NAS runs `latest`**, so only releases reach it. The app shows its version and commit at
   the bottom of the user menu (`/api/auth/me/`'s `app`; the public healthcheck doesn't say).
-- **Releasing** is bumping `version` in `backend/pyproject.toml` (and `uv lock`) in a PR. Bump
+- **Releasing** is bumping `version` in `backend/pyproject.toml` (and `uv lock`) on a
+  `release/X.Y.Z` branch, through `dev`, then the `dev` → `main` PR. Bump
   only when Ruan asks; never tag by hand, and never move or delete a published tag or image
   version: rolling back pins them. Patch for fixes; minor for features, migrations or new
   Compose contents (say which in the PR, so the notes carry it); major for breaking changes.
@@ -32,13 +38,20 @@ back" sections are the user-facing version of this.
   redeploying, then going back to `latest` once a fix is released. Across a migration that isn't
   safe, and the admin only restores backups made since the last migration, so fix forward with a
   patch release instead.
-- **Rulesets on GitHub** (not in the repo; Settings → Rules) should match django-foundation's:
-  "Protect main" requires a pull request, the `lint` and `test` checks and the branch up to date,
-  and blocks force pushes and deletion; "Protect release tags" stops `v*` tags being moved or
-  deleted. The job names `lint` and `test` are those checks: rename or add a required job only
-  together with the ruleset, or every PR waits forever.
-- Work on `dev`. Never commit, merge or push to `main` unless Ruan asks; open a pull request from
-  `dev` instead, and never merge it or turn on auto-merge unless Ruan asks.
+- **Rulesets on GitHub** (not in the repo; Settings → Rules), with no one able to bypass them:
+  "Protect main" requires a pull request, the `source`, `lint` and `test` checks and the branch up
+  to date, and blocks force pushes and deletion. "Protect dev" is the same without `source`, so
+  nothing reaches `dev` but a pull request that passed CI. "Protect release tags" stops `v*` tags
+  being moved or deleted. The job names `source`, `lint` and `test` are those checks: rename or
+  add a required job only together with the rulesets, or every PR waits forever.
+- **Every change goes through a branch and a pull request into `dev`**; GitHub refuses direct
+  pushes to `dev` and `main`. A feature is built on `spec/NNNN-short-name` (the spec file's
+  name), cut from an up-to-date `dev`, with its spec, code and tests. Changes that aren't a
+  feature use `fix/…`, `docs/…` or `chore/…`, and a release `release/X.Y.Z`. Dependabot opens its
+  own. Delete a branch once it's merged.
+- Never commit, merge or push to `main` unless Ruan asks; `dev` reaches `main` through a pull
+  request. Never merge any pull request (into `dev` or `main`) or turn on auto-merge unless Ruan
+  asks.
 - Never build the production image on the Mac. CI lints it; Publish image builds it.
 - The NAS is managed through the UGOS Docker app, so its Compose file gets pasted in by hand. Any
   change that needs new Compose contents must say so, because a push alone won't apply it. When
@@ -99,6 +112,24 @@ back" sections are the user-facing version of this.
 - Table rows stay one consistent height. Give the main text column `flexCell` from
   `components/page.tsx`, and keep each line to a single ellipsized line.
 - Colours must work in both light and dark mode.
+
+## Spec-driven workflow
+
+Every feature starts as a spec in `specs/` (see `specs/README.md`), copied from
+`specs/_TEMPLATE.md`. Ruan writes or approves it; then it is built. Each scenario is an
+acceptance test, `AT-<spec>-<nn>`, written from the user's point of view.
+
+A spec is done when, in the same change:
+1. Every scenario has a passing test named `test_at_<spec>_<nn>_<what>`. One test per scenario;
+   a scenario only a person can check (layout, Compose, CI) says so, and the implementation
+   notes say how it was checked.
+2. Every new endpoint has its realm-isolation tests, and `make test` and `make check` pass.
+3. The spec's status is `Done` and its implementation notes are filled in, including what
+   wasn't tested.
+4. `specs/README.md` is updated, and this file if a rule changed.
+
+A change to a done feature updates its spec's scenarios in the same change, or adds a new spec
+if it's a feature of its own. If a spec conflicts with these rules, stop and raise it first.
 
 ## Checking work
 

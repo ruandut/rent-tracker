@@ -121,7 +121,7 @@ Every release stays in the registry under its version, and every merge to `main`
 This is safe when the newer release didn't change the database. When it did (its notes say it
 has migrations), the older app may not work with the newer tables, and the admin's rollback only
 restores backups made since the last migration. Then fix forward instead: revert or fix the
-change on `dev`, bump the patch version and release it.
+change on a branch into `dev`, bump the patch version and release it.
 
 ### Troubleshooting
 
@@ -200,12 +200,15 @@ The backups come from [django-foundation](https://github.com/ruandut/django-foun
 
 ## Releases and CI
 
-The flow: work on `dev` → pull request to `main` → CI on the pull request → merge → CI on `main`
-→ the image is published → if the version is new, it's a release.
+The flow: every change is made on its own branch (a feature on `spec/NNNN-name`, see
+[specs](specs/README.md)) → pull request into `dev` → CI → merge → pull request from `dev` to
+`main` → CI → merge → CI on `main` → the image is published → if the version is new, it's a
+release. GitHub rulesets enforce it: `dev` and `main` take no direct pushes, every pull request
+needs CI to pass, and only `dev` can go into `main`.
 
-- **CI** (`.github/workflows/ci.yml`) runs on every pull request and every push to `main`, as two
-  jobs side by side: `lint` (ruff, the frontend's `vp check`, the Dockerfile's lint) and `test`
-  (pytest against Postgres 18).
+- **CI** (`.github/workflows/ci.yml`) runs on every pull request and every push to `main`, as
+  jobs side by side: `source` (only `dev` goes into `main`), `lint` (ruff, the frontend's
+  `vp check`, the Dockerfile's lint) and `test` (pytest against Postgres 18).
 - **Publish image** (`.github/workflows/publish-image.yml`) runs once CI passes on `main`. Every
   merge's image is pushed as `main` and `sha-<commit>`.
 - **Releases** follow [semantic versioning](https://semver.org), and the version is the one in
@@ -214,8 +217,9 @@ The flow: work on `dev` → pull request to `main` → CI on the pull request �
   commit `vX.Y.Z`, and publishes a GitHub Release whose notes list the merged pull requests.
   Merges that leave the version alone release nothing.
 
-To release, bump `version` in `backend/pyproject.toml` on `dev` (and run `uv lock` in
-`backend/`), open a pull request to `main`, and merge it once CI passes. Pick the number by what
+To release, bump `version` in `backend/pyproject.toml` on a `release/X.Y.Z` branch (and run
+`uv lock` in `backend/`), merge it into `dev` through a pull request, then open the pull request
+from `dev` to `main` and merge it once CI passes. Pick the number by what
 changed since the last release:
 
 - **patch** (`0.4.0` → `0.4.1`): fixes only;
@@ -281,3 +285,7 @@ on a server by pinning it. Never move or delete a published `v*` tag or image ve
   running, and if it was down they send once rather than catching up. Passwords and bot tokens are
   encrypted using `DJANGO_SECRET_KEY`. Telegram bots can't message phone numbers, so they need a
   chat ID from someone who has pressed Start on the bot.
+
+## License
+
+[MIT](LICENSE).

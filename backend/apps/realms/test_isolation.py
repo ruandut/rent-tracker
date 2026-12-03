@@ -112,7 +112,7 @@ RESOURCES = [
 
 
 @pytest.mark.parametrize("resource", RESOURCES)
-def test_lists_hide_other_realms(api, theirs, resource):
+def test_at_0006_33_lists_hide_other_realms(api, theirs, resource):
     res = api.get(f"/api/{resource}/", {"date_from": "2000-01-01"})
     assert res.status_code == 200
     ids = {row["id"] for row in res.json()}
@@ -124,7 +124,7 @@ def test_lists_hide_other_realms(api, theirs, resource):
 
 @pytest.mark.parametrize("resource", RESOURCES)
 @pytest.mark.parametrize("method", ["get", "patch", "delete"])
-def test_details_of_other_realms_are_not_found(api, theirs, resource, method):
+def test_at_0006_34_other_realms_rows_are_not_found(api, theirs, resource, method):
     row = theirs[resource]
     res = getattr(api, method)(f"/api/{resource}/{row.id}/", {}, format="json")
     assert res.status_code == 404
@@ -198,7 +198,7 @@ def test_schedule_test_send_of_other_realm_is_not_found(api, theirs):
     assert api.post(url).status_code == 404
 
 
-def test_dashboard_counts_only_this_realm(api, realm, theirs):
+def test_at_0006_42_the_dashboard_counts_only_my_realm(api, realm, theirs):
     PaymentMethod.objects.create(realm=realm, name="My bank", opening_balance=Decimal("100"))
     data = api.get("/api/dashboard/").json()
     assert data["balance"] == 100
@@ -206,7 +206,7 @@ def test_dashboard_counts_only_this_realm(api, realm, theirs):
     assert data["range"]["income"] == 0
 
 
-def test_delivery_settings_are_per_realm(api, theirs):
+def test_at_0006_43_delivery_settings_are_per_realm(api, theirs):
     assert api.get("/api/notifications/settings/").json()["smtp_host"] == ""
     assert api.patch(
         "/api/notifications/settings/", {"smtp_host": "my.mail"}, format="json"
@@ -241,7 +241,7 @@ def _tx(mine, **overrides):
         ("tags", "tags", True),
     ],
 )
-def test_transactions_cannot_point_at_other_realms(api, mine, theirs, field, key, many):
+def test_at_0006_35_links_cannot_point_into_another_realm(api, mine, theirs, field, key, many):
     value = [theirs[key].id] if many else theirs[key].id
     res = api.post("/api/transactions/", _tx(mine, **{field: value}), format="json")
     assert res.status_code == 400
@@ -315,13 +315,13 @@ def test_charges_cannot_link_other_realms_payments(api, mine, theirs):
     assert "transaction" in res.json()
 
 
-def test_new_rows_land_in_the_request_realm(api, realm, theirs):
+def test_at_0006_36_new_rows_land_in_my_realm(api, realm, theirs):
     res = api.post("/api/units/", {"name": "Fresh"}, format="json")
     assert res.status_code == 201
     assert RentalUnit.objects.get(pk=res.json()["id"]).realm == realm
 
 
-def test_names_are_unique_per_realm_not_globally(api, theirs):
+def test_at_0006_37_names_are_unique_per_realm(api, theirs):
     # The other realm already has these names.
     assert api.post("/api/units/", {"name": "Their unit"}, format="json").status_code == 201
     res = api.post("/api/units/", {"name": "Their unit"}, format="json")
@@ -369,7 +369,7 @@ def test_each_realm_keeps_its_own_default_template(api, realm, theirs):
 # --- which realm a request works in ------------------------------------------------------
 
 
-def test_the_realm_header_picks_between_a_users_realms(api, user, realm, theirs):
+def test_at_0006_38_each_tab_works_in_its_own_realm(api, user, realm, theirs):
     RealmMembership.objects.create(user=user, realm=theirs["realm"])
     names = lambda res: {row["name"] for row in res.json()}  # noqa: E731
     assert "Their unit" not in names(api.get("/api/units/"))
@@ -381,14 +381,14 @@ def test_the_realm_header_picks_between_a_users_realms(api, user, realm, theirs)
     assert RentalUnit.objects.get(pk=created.json()["id"]).realm == theirs["realm"]
 
 
-def test_a_realm_the_user_isnt_in_is_refused(api, theirs):
+def test_at_0006_39_a_realm_im_not_in_is_refused(api, theirs):
     res = api.get("/api/units/", HTTP_X_REALM=str(theirs["realm"].id))
     assert res.status_code == 403
     assert res.json()["code"] == "not_member"
     assert api.get("/api/units/", HTTP_X_REALM="nonsense").status_code == 403
 
 
-def test_users_without_a_realm_are_told_so(db):
+def test_at_0006_40_without_a_realm_the_api_says_so(db):
     loner = get_user_model().objects.create_user("loner", password="pw")
     res = client_for(loner).get("/api/units/")
     assert res.status_code == 403
@@ -396,7 +396,7 @@ def test_users_without_a_realm_are_told_so(db):
     assert client_for(loner).get("/api/dashboard/").status_code == 403
 
 
-def test_anonymous_requests_are_still_401(db):
+def test_at_0006_41_signed_out_requests_are_still_refused(db):
     from rest_framework.test import APIClient
 
     assert APIClient().get("/api/units/").status_code == 401
@@ -405,7 +405,7 @@ def test_anonymous_requests_are_still_401(db):
 # --- two-factor sign-in: per account, across realms ------------------------------------------
 
 
-def test_nobody_else_can_see_or_change_my_security_keys(api, theirs):
+def test_at_0009_05_nobody_else_sees_or_changes_my_keys(api, theirs):
     from allauth.mfa.models import Authenticator
 
     other = get_user_model().objects.get(username="other")

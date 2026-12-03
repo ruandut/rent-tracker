@@ -59,7 +59,7 @@ def pdf_text(res) -> str:
     return "\n".join(page.extract_text() for page in reader.pages)
 
 
-def test_an_invoice_pdf_has_its_lines_totals_and_where_to_pay(api, bill):
+def test_at_0014_01_the_pdf_has_lines_totals_and_how_to_pay(api, bill):
     fill_default(api)
     house = invoices(api, bill)[0]
     res = api.get(f"/api/invoices/{house['id']}/pdf/")
@@ -89,7 +89,7 @@ def test_an_invoice_pdf_has_its_lines_totals_and_where_to_pay(api, bill):
         assert expected in text, expected
 
 
-def test_a_units_own_template_replaces_the_default(api, units, bill):
+def test_at_0014_05_a_units_own_template_replaces_the_default(api, units, bill):
     _house, flat = units
     fill_default(api)
     res = api.post(
@@ -116,7 +116,7 @@ def test_a_units_own_template_replaces_the_default(api, units, bill):
     assert rows["Owner"]["template"]["name"] == "Default"
 
 
-def test_without_payment_details_the_pdf_says_to_ask(api, bill):
+def test_at_0014_02_without_bank_details_it_says_to_ask(api, bill):
     flat = invoices(api, bill)[1]
     assert flat["template"]["has_payment_details"] is False
     text = pdf_text(api.get(f"/api/invoices/{flat['id']}/pdf/"))
@@ -125,7 +125,7 @@ def test_without_payment_details_the_pdf_says_to_ask(api, bill):
     assert "Flat" in text
 
 
-def test_a_paid_invoice_says_so(api, bill):
+def test_at_0014_03_a_paid_invoice_says_paid(api, bill):
     flat = invoices(api, bill)[1]
     api.post(f"/api/invoices/{flat['id']}/pay/", {"paid_on": "2026-12-05"}, format="json")
     text = pdf_text(api.get(f"/api/invoices/{flat['id']}/pdf/"))
@@ -134,7 +134,7 @@ def test_a_paid_invoice_says_so(api, bill):
     assert "Please pay" not in text
 
 
-def test_the_owners_invoice_is_the_owners_share(api, bill):
+def test_at_0014_04_the_owners_invoice_lists_its_journals(api, bill):
     owner = invoices(api, bill)[2]
     text = pdf_text(api.get(f"/api/invoices/{owner['id']}/pdf/"))
     assert "Owner's share" in text
@@ -142,7 +142,7 @@ def test_the_owners_invoice_is_the_owners_share(api, bill):
     assert "dated 2026-11-11" in text
 
 
-def test_every_realm_starts_with_an_empty_default(api, realm):
+def test_at_0014_07_every_realm_starts_with_a_default(api, realm):
     templates = api.get(TEMPLATES).json()
     assert [(t["name"], t["is_default"], t["has_payment_details"]) for t in templates] == [
         ("Default", True, False)
@@ -150,7 +150,7 @@ def test_every_realm_starts_with_an_empty_default(api, realm):
     assert fill_default(api)["has_payment_details"] is True
 
 
-def test_a_unit_is_on_one_template_only(api, units):
+def test_at_0014_06_a_unit_is_on_one_template_only(api, units):
     house, _flat = units
     first = {"name": "One", "rental_units": [house.id]}
     assert api.post(TEMPLATES, first, format="json").status_code == 201
@@ -159,7 +159,7 @@ def test_a_unit_is_on_one_template_only(api, units):
     assert "House already uses the One template" in str(res.json())
 
 
-def test_there_is_always_one_default(api):
+def test_at_0014_08_there_is_always_one_default(api):
     old = default(api)
     assert api.delete(f"{TEMPLATES}{old['id']}/").status_code == 400
     res = api.patch(f"{TEMPLATES}{old['id']}/", {"is_default": False}, format="json")
@@ -170,7 +170,7 @@ def test_there_is_always_one_default(api):
     assert api.delete(f"{TEMPLATES}{old['id']}/").status_code == 204
 
 
-def test_units_keep_who_their_invoices_go_to(api, units):
+def test_at_0014_09_units_keep_their_tenant(api, units):
     house, _flat = units
     res = api.patch(f"/api/units/{house.id}/", {"tenant_name": "Alex Renter"}, format="json")
     assert res.status_code == 200, res.json()
