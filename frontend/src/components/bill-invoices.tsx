@@ -21,7 +21,8 @@ import { cn } from "@/lib/utils";
 
 const cents = (value: number | string) => Math.round(Number(value) * 100);
 
-function Status({ invoice }: { invoice: Invoice }) {
+/** Paid (and when), or unpaid and due when; overdue once the due date has passed. */
+export function InvoiceStatus({ invoice }: { invoice: Invoice }) {
   if (invoice.paid_on) {
     return (
       <span className="truncate text-xs font-medium text-emerald-700 dark:text-emerald-400">
@@ -138,7 +139,7 @@ export function BillInvoices({ bill }: { bill: Bill }) {
                         {invoice.number}
                       </span>
                     </span>
-                    <Status invoice={invoice} />
+                    <InvoiceStatus invoice={invoice} />
                   </div>
                   <span className="text-right font-medium tabular-nums">
                     {formatMoney(Number(invoice.total))}
@@ -247,7 +248,7 @@ function usePayments(invoice: Invoice) {
   });
 }
 
-function PayDialog({
+export function PayDialog({
   invoice,
   onClose,
   onPaid,

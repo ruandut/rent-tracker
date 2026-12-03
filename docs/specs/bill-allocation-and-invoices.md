@@ -364,6 +364,17 @@ another realm's transaction. In the browser, against the dev database:
 
 Not tested: overdue colouring (no overdue invoice in the dev data).
 
+## Phase 3 as built (2026-12-03)
+
+`/invoices`, in the sidebar under Municipal bills, lists every invoice in the shared date range
+and unit filter. It has stat cards for what's still unpaid, overdue and paid, a Show filter
+(all, unpaid, paid, the owner's), and Mark paid on each unpaid row. A row opens its bill. The
+stat cards always cover the whole date range; the Show filter only narrows the table.
+
+Checked in the browser, against the dev database: the list, Mark paid from a row (without
+also opening the bill), the Paid filter, and no sideways scrolling at 587 px wide. Not
+checked: overdue rows (no overdue invoice in the dev data).
+
 ## Phases
 
 1. Format detection, the detailed-statement reader, per-meter water from the summary invoice,
