@@ -1,3 +1,4 @@
+from django.db import transaction
 from django.db.models import Count, Prefetch
 from django.http import HttpResponse
 from django.utils.http import content_disposition_header
@@ -50,6 +51,12 @@ class MeterViewSet(RealmScopedViewSet):
 
 class BillViewSet(RealmScopedViewSet):
     """Logged bills. The list takes the shared date range and rental unit filters."""
+
+    def perform_destroy(self, instance):
+        # Other apps can refuse a bill's deletion (invoices does, over a paid invoice). A
+        # savepoint lets that refusal roll back cleanly instead of breaking the transaction.
+        with transaction.atomic():
+            instance.delete()
 
     def get_serializer_class(self):
         return BillSummarySerializer if self.action == "list" else BillSerializer

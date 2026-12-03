@@ -17,6 +17,7 @@ import {
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 
+import { BillInvoices } from "@/components/bill-invoices";
 import { Field, NativeSelect } from "@/components/form";
 import {
   AlertDialog,
@@ -617,6 +618,7 @@ export function BillEditor({
               onDismiss={() => setDraft(null)}
             />
           )}
+          {bill && <BillInvoices bill={bill} />}
           <section className="grid gap-3 rounded-xl border p-4 sm:grid-cols-2 lg:grid-cols-4">
             <Field label="Bill month" htmlFor="b-month">
               <Input

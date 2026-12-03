@@ -9,6 +9,7 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 
 from apps.bills.models import Bill, BillTemplate, Meter
 from apps.bills.test_pdf_reader import STATEMENT, bill_pdf
+from apps.invoices.models import Invoice
 from apps.ledger.models import Beneficiary, PaymentMethod, RentalUnit, Tag, Transaction
 from apps.notifications.models import DeliverySettings, SummarySchedule
 from apps.realms.models import RealmMembership
@@ -89,6 +90,7 @@ def theirs(db):
         "charges": charge,
         "notifications/schedules": schedule,
         "meters": meter,
+        "invoices": Invoice.objects.get(realm=realm),
     }
 
 
@@ -125,6 +127,38 @@ def test_details_of_other_realms_are_not_found(api, theirs, resource, method):
     res = getattr(api, method)(f"/api/{resource}/{row.id}/", {}, format="json")
     assert res.status_code == 404
     assert type(row).objects.filter(pk=row.pk).exists()
+
+
+def test_other_realms_invoices_are_hidden_and_not_found(api, theirs):
+    invoice = theirs["invoices"]
+    listed = api.get("/api/invoices/", {"date_from": "2000-01-01"}).json()
+    assert invoice.id not in {row["id"] for row in listed}
+    assert api.get("/api/invoices/", {"bill": invoice.bill_id}).json() == []
+    assert api.get(f"/api/invoices/{invoice.id}/").status_code == 404
+    for action in ("pay", "unpay"):
+        assert api.post(f"/api/invoices/{invoice.id}/{action}/", {}).status_code == 404
+    assert api.post(f"/api/bills/{invoice.bill_id}/invoices/").status_code == 404
+    invoice.refresh_from_db()
+    assert invoice.paid_on is None
+    # Their own client sees it, through the same endpoints.
+    theirs_api = client_for(theirs["user"])
+    assert theirs_api.get(f"/api/invoices/{invoice.id}/").status_code == 200
+
+
+def test_invoices_cannot_be_paid_with_other_realms_transactions(api, realm, theirs):
+    unit = RentalUnit.objects.create(realm=realm, name="Mine")
+    template = BillTemplate.objects.get(realm=realm, is_default=True)
+    body = {
+        "template": template.id,
+        "period": "2026-10-01",
+        "account_number": "77",
+        "units": [{"rental_unit": unit.id, "lines": [{"section": "rates", "amount_excl": "5"}]}],
+    }
+    assert api.post("/api/bills/", body, format="json").status_code == 201
+    mine = Invoice.objects.get(realm=realm)
+    res = api.post(f"/api/invoices/{mine.id}/pay/", {"transaction": theirs["transactions"].id})
+    assert res.status_code == 400
+    assert "transaction" in res.json()
 
 
 def test_bill_attachment_of_other_realm_is_not_found(api, theirs):

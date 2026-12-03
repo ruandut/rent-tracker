@@ -337,6 +337,33 @@ setting, reading the detailed statement into three tabs with all checks green, a
 were all checked. Not tested: the tax invoice uploaded through the browser (only through the
 tests), and any month other than November 2026.
 
+## Phase 2 as built (2026-12-03)
+
+Built as above, in `apps/invoices`, except:
+
+- **A bill's invoices come from `GET /api/invoices/?bill=<id>`, not from the bill itself.** That
+  keeps imports one way (invoices → bills), as utilities already does.
+- **Deleting a bill:** `Invoice.bill` is CASCADE, guarded by a `pre_delete` receiver that refuses
+  while any invoice is paid. Bill deletion runs in a savepoint, so the refusal rolls back cleanly.
+- **What counts as changing a paid invoice:** any change to its copied lines (including a
+  description) or its total. Changes to the other shares still save.
+- **Numbers aren't reused:** a removed unpaid invoice's number stays free, and new ones take the
+  lowest free number for the month.
+- **Invoice endpoints:** only GET and the `pay` / `unpay` actions. POST, PATCH, PUT and DELETE
+  return 405.
+- **The payment picker** offers the unit's income within 60 days either side of the due date;
+  for the owner, every transaction in that window.
+
+Tested: 303 backend tests pass, including realm isolation for invoices and for paying with
+another realm's transaction. In the browser, against the dev database:
+
+- Making invoices for a bill logged before this change.
+- Marking one paid with a linked payment. The dialog doesn't submit the bill form.
+- Editing that invoice's share: the save is refused, with the message.
+- Marking it unpaid, then saving: the invoice updates in place.
+
+Not tested: overdue colouring (no overdue invoice in the dev data).
+
 ## Phases
 
 1. Format detection, the detailed-statement reader, per-meter water from the summary invoice,

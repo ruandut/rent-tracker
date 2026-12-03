@@ -245,6 +245,42 @@ export type BillPdfLine = {
   vat: string;
 };
 
+/** A line of an invoice, as issued: copied from the bill, with amounts as strings. */
+export type InvoiceLine = {
+  section: string;
+  charge_type: BillChargeType;
+  description: string;
+  charged_on: string | null;
+  meter_number: string;
+  usage: string | null;
+  usage_unit: string;
+  amount_excl: string;
+  vat: string;
+  total: string;
+};
+
+/** What a bill's share comes to, for a unit or (with `owner`) the owner. Made by saving the bill. */
+export type Invoice = {
+  id: Id;
+  number: string;
+  bill: Id;
+  bill_period: string;
+  rental_unit: Id | null;
+  owner: boolean;
+  rental_unit_name: string;
+  period: string;
+  issued_on: string;
+  due_on: string | null;
+  amount_excl: number;
+  vat: number;
+  total: number;
+  lines: InvoiceLine[];
+  paid_on: string | null;
+  transaction: Id | null;
+  transaction_description: string | null;
+  notes: string;
+};
+
 export type MeterKind = "water" | "electricity";
 export const METER_KINDS: Record<MeterKind, string> = {
   water: "Water",
