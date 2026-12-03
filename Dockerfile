@@ -5,7 +5,7 @@ RUN npm install -g pnpm@12.15.0
 COPY frontend/ ./
 RUN pnpm install --frozen-lockfile && pnpm exec vp build
 
-FROM python:3.14-slim
+FROM python:3.15-slim
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     UV_PROJECT_ENVIRONMENT=/opt/venv \
