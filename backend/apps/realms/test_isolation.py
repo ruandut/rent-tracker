@@ -9,7 +9,8 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 
 from apps.bills.models import Bill, BillTemplate, Meter
 from apps.bills.test_pdf_reader import STATEMENT, bill_pdf
-from apps.invoices.models import Invoice, InvoiceTemplate
+from apps.invoices.models import CombinedShare, Invoice, InvoiceTemplate, RentSchedule
+from apps.invoices.rent import make_rent_invoice
 from apps.ledger.models import Beneficiary, PaymentMethod, RentalUnit, Tag, Transaction
 from apps.notifications.models import DeliverySettings, SummarySchedule
 from apps.realms.models import RealmMembership
@@ -75,6 +76,16 @@ def theirs(db):
     settings = DeliverySettings.load(realm)
     settings.smtp_host = "their.mail"
     settings.save()
+    rent = RentSchedule.objects.create(
+        realm=realm,
+        rental_unit=unit,
+        amount=Decimal("900"),
+        issue_day=1,
+        starts_on=date(2026, 10, 1),
+    )
+    make_rent_invoice(rent.id, date(2026, 10, 1))
+    # A share of their bill waiting for a rent invoice, as if they combined charges.
+    CombinedShare.objects.create(realm=realm, bill=Bill.objects.get(realm=realm), rental_unit=unit)
     return {
         "user": other,
         "realm": realm,
@@ -90,7 +101,9 @@ def theirs(db):
         "charges": charge,
         "notifications/schedules": schedule,
         "meters": meter,
-        "invoices": Invoice.objects.get(realm=realm),
+        "invoices": Invoice.objects.get(realm=realm, kind="bill"),
+        "rent-invoices": Invoice.objects.get(realm=realm, kind="rent"),
+        "rent-schedules": rent,
         "invoice-templates": InvoiceTemplate.objects.get(realm=realm),
     }
 
@@ -108,6 +121,7 @@ RESOURCES = [
     "notifications/schedules",
     "meters",
     "invoice-templates",
+    "rent-schedules",
 ]
 
 
@@ -418,3 +432,26 @@ def test_at_0009_05_nobody_else_sees_or_changes_my_keys(api, theirs):
     assert api.delete(url, {"password": "pw"}, format="json").status_code == 404
     key.refresh_from_db()
     assert key.data["name"] == "Their key"
+
+
+def test_at_0016_13_another_realm_cannot_see_or_use_rent_invoices(api, realm, theirs):
+    invoice = theirs["rent-invoices"]
+    listed = api.get("/api/invoices/", {"date_from": "2000-01-01", "kind": "rent"}).json()
+    assert invoice.id not in {row["id"] for row in listed}
+    assert api.get(f"/api/invoices/{invoice.id}/").status_code == 404
+    assert api.patch(f"/api/invoices/{invoice.id}/", {"amount": "1"}).status_code == 404
+    assert api.delete(f"/api/invoices/{invoice.id}/").status_code == 404
+    for which in ("rent-invoices", "invoices"):
+        res = api.post(f"/api/invoices/{theirs[which].id}/email/", {"to": "me@example.com"})
+        assert res.status_code == 404
+    bill = theirs["bills"].id
+    unit = theirs["units"].id
+    assert api.get(f"/api/bills/{bill}/waiting-shares/").status_code == 404
+    assert api.post(f"/api/bills/{bill}/waiting-shares/{unit}/invoice-now/").status_code == 404
+    assert CombinedShare.objects.filter(bill=bill).exists()
+    invoice.refresh_from_db()
+    assert invoice.total == Decimal("900") and invoice.emailed_at is None
+    # A rent schedule can't name their unit.
+    body = {"rental_unit": unit, "amount": "1", "starts_on": "2026-12-01"}
+    assert api.post("/api/rent-schedules/", body, format="json").status_code == 400
+    assert not RentSchedule.objects.filter(realm=realm).exists()

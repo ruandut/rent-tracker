@@ -58,7 +58,7 @@ const SLIDES = [
   {
     page: "Invoices",
     title: "Invoices that make themselves",
-    body: "Saving a bill issues an invoice to every unit and the owner, and keeps track of what's paid, unpaid and overdue.",
+    body: "Rent is invoiced on the day you choose each month, with the municipal charges added or on their own, and emailed to the tenant. Every bill's shares are invoiced too, and you see what's paid, unpaid and overdue.",
     dark: invoicesDark,
     light: invoicesLight,
   },

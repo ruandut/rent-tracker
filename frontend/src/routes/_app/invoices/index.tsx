@@ -1,17 +1,23 @@
-import { useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { CircleCheck, LayoutTemplate } from "lucide-react";
 import { useState } from "react";
 
 import {
   DownloadInvoiceButton,
+  EmailInvoiceButton,
+  EmailStatus,
+  InvoiceLines,
   InvoiceStatus,
+  KindChip,
   PayDialog,
   PaymentDetailsNotice,
 } from "@/components/bill-invoices";
-import { NativeSelect } from "@/components/form";
+import { CrudDialog } from "@/components/crud-dialog";
+import { Field, NativeSelect } from "@/components/form";
 import { EmptyState, flexCell, Page, Stat, TableSkeleton } from "@/components/page";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import {
   Table,
   TableBody,
@@ -20,7 +26,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { useList } from "@/lib/api";
+import { api, useList, useRemove } from "@/lib/api";
 import { formatMoney, formatMonth, today } from "@/lib/format";
 import type { Invoice } from "@/lib/types";
 
@@ -34,6 +40,8 @@ const SHOW: Record<string, { label: string; keep: (row: Invoice) => boolean }> =
   all: { label: "All invoices", keep: () => true },
   unpaid: { label: "Unpaid", keep: (row) => !row.paid_on },
   paid: { label: "Paid", keep: (row) => !!row.paid_on },
+  rent: { label: "Rent", keep: (row) => row.kind === "rent" },
+  bill: { label: "Municipal", keep: (row) => row.kind === "bill" },
   owner: { label: "The owner's", keep: (row) => row.owner },
 };
 
@@ -45,6 +53,7 @@ function InvoicesPage() {
   const { data: all, isPending } = useList<Invoice>("invoices");
   const rows = all?.filter(SHOW[show].keep);
   const [paying, setPaying] = useState<Invoice | null>(null);
+  const [rentOpen, setRentOpen] = useState<Invoice | null>(null);
   const navigate = useNavigate();
   const queryClient = useQueryClient();
 
@@ -55,7 +64,7 @@ function InvoicesPage() {
   return (
     <Page
       filters
-      description="What each unit, and the owner, owes from the municipal bills. They're made when a bill is saved, and change only through their bill."
+      description="Each unit's monthly rent, and each share of the municipal bills. A bill's invoices change only through the bill."
       actions={
         <Button variant="outline" asChild>
           <Link to="/invoice-templates">
@@ -115,23 +124,38 @@ function InvoicesPage() {
                 <TableRow
                   key={row.id}
                   className="cursor-pointer"
-                  title="Open the bill"
+                  title={row.kind === "rent" ? "Open the rent invoice" : "Open the bill"}
                   onClick={() =>
-                    void navigate({ to: "/bills/$billId", params: { billId: String(row.bill) } })
+                    row.kind === "rent"
+                      ? setRentOpen(row)
+                      : void navigate({
+                          to: "/bills/$billId",
+                          params: { billId: String(row.bill) },
+                        })
                   }
                 >
                   <TableCell className="hidden tabular-nums sm:table-cell">{row.number}</TableCell>
                   <TableCell className="whitespace-nowrap">{formatMonth(row.period)}</TableCell>
                   <TableCell className={flexCell}>
-                    <span className="font-medium">{row.rental_unit_name}</span>
+                    <span className="font-medium">{row.rental_unit_name}</span>{" "}
+                    <span className="hidden sm:inline">
+                      <KindChip invoice={row} />
+                    </span>
                     <span className="text-muted-foreground"> · </span>
                     <InvoiceStatus invoice={row} />
+                    <span className="hidden lg:inline">
+                      {(row.emailed_at || row.email_error) && (
+                        <span className="text-muted-foreground"> · </span>
+                      )}
+                      <EmailStatus invoice={row} />
+                    </span>
                   </TableCell>
                   <TableCell className="text-right font-medium tabular-nums">
                     {formatMoney(Number(row.total))}
                   </TableCell>
                   <TableCell className="w-0 text-right whitespace-nowrap">
                     <DownloadInvoiceButton invoice={row} />
+                    <EmailInvoiceButton invoice={row} />
                     {!row.paid_on && (
                       <Button
                         type="button"
@@ -159,8 +183,13 @@ function InvoicesPage() {
             all?.length ? "None of this period's invoices match" : "No invoices in this period"
           }
         >
-          Invoices are made when a municipal bill is saved.
+          Invoices are made when a municipal bill is saved, and each month from the rent set on the
+          Units page.
         </EmptyState>
+      )}
+
+      {rentOpen && (
+        <RentInvoiceDialog key={rentOpen.id} invoice={rentOpen} onClose={() => setRentOpen(null)} />
       )}
 
       {paying && (
@@ -174,5 +203,101 @@ function InvoicesPage() {
         />
       )}
     </Page>
+  );
+}
+
+/**
+ * A rent invoice. While it's unpaid its rent line, due date and notes can change, or it can be
+ * deleted; municipal charges on it change only through their bill.
+ */
+function RentInvoiceDialog({ invoice, onClose }: { invoice: Invoice; onClose: () => void }) {
+  const queryClient = useQueryClient();
+  const rent = invoice.lines.find((line) => line.charge_type === "rent");
+  const suffix = `, ${formatMonth(invoice.period)}`;
+  const [form, setForm] = useState({
+    amount: rent?.total ?? "0",
+    description: (rent?.description ?? "Rent").replace(suffix, ""),
+    due_on: invoice.due_on ?? "",
+    notes: invoice.notes,
+  });
+  const set = (key: keyof typeof form, value: string) => setForm((f) => ({ ...f, [key]: value }));
+  const save = useMutation({
+    mutationFn: () =>
+      api<Invoice>(`/api/invoices/${invoice.id}/`, {
+        method: "PATCH",
+        body: JSON.stringify({ ...form, due_on: form.due_on || null }),
+      }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["invoices"] });
+      onClose();
+    },
+  });
+  const remove = useRemove("invoices", `Invoice ${invoice.number}`);
+  const paid = !!invoice.paid_on;
+
+  return (
+    <CrudDialog
+      open
+      onOpenChange={(open) => !open && onClose()}
+      title={`${invoice.rental_unit_name}'s invoice ${invoice.number}`}
+      description={
+        paid
+          ? "It's marked paid, so it can't change. Mark it unpaid first."
+          : invoice.bills.length
+            ? "Municipal charges on it change through their bill. Deleting it puts them back to wait for the next rent invoice."
+            : "Deleting it doesn't make it again; the next one comes next month."
+      }
+      onSubmit={() => (paid ? onClose() : save.mutate())}
+      saving={save.isPending}
+      error={save.error?.message}
+      onDelete={paid ? undefined : () => remove.mutate(invoice.id)}
+      deleteLabel={`invoice ${invoice.number}`}
+    >
+      <fieldset disabled={paid} className="grid gap-4">
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Field label="Rent" htmlFor="ri-amount">
+            <Input
+              id="ri-amount"
+              type="number"
+              inputMode="decimal"
+              min="0"
+              step="0.01"
+              required
+              value={form.amount}
+              onChange={(e) => set("amount", e.target.value)}
+            />
+          </Field>
+          <Field label="Due" htmlFor="ri-due">
+            <Input
+              id="ri-due"
+              type="date"
+              value={form.due_on}
+              onChange={(e) => set("due_on", e.target.value)}
+            />
+          </Field>
+        </div>
+        <Field label="Invoice line" htmlFor="ri-description">
+          <Input
+            id="ri-description"
+            required
+            value={form.description}
+            onChange={(e) => set("description", e.target.value)}
+          />
+        </Field>
+        <Field label="Notes" htmlFor="ri-notes">
+          <Input id="ri-notes" value={form.notes} onChange={(e) => set("notes", e.target.value)} />
+        </Field>
+      </fieldset>
+      <div className="-ml-9">
+        <InvoiceLines invoice={invoice} />
+      </div>
+      <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+        <span className="font-medium tabular-nums">Total {formatMoney(Number(invoice.total))}</span>
+        <span className="flex gap-1">
+          <DownloadInvoiceButton invoice={invoice} label />
+          <EmailInvoiceButton invoice={invoice} label />
+        </span>
+      </div>
+    </CrudDialog>
   );
 }
