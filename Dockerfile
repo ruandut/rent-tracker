@@ -1,5 +1,5 @@
 # Production image: builds the SPA, then Django serves it alongside the API.
-FROM node:22-bookworm-slim AS frontend
+FROM node:26-bookworm-slim AS frontend
 WORKDIR /frontend
 RUN npm install -g pnpm@12.15.0
 COPY frontend/ ./

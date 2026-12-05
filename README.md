@@ -12,7 +12,7 @@ electricity usage and municipal charges (rates & taxes, refuse, levies…) per r
 |---|---|
 | Docker | Postgres + Hatchet (`docker-compose.yml`) |
 | [uv](https://docs.astral.sh/uv/) | Python + backend deps |
-| Node 22+ and pnpm | Used under the hood by Vite+ |
+| Node 26+ and pnpm | Used under the hood by Vite+ |
 | [Vite+](https://viteplus.dev) `vp` *(optional global)* | Frontend toolchain; falls back to `frontend/node_modules/.bin/vp` |
 
 ## First run
