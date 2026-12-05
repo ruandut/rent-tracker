@@ -216,6 +216,20 @@ needs CI to pass, and only `dev` can go into `main`.
   yet, Publish image also tags the image `X.Y.Z`, `X.Y`, `X` and `latest`, tags the
   commit `vX.Y.Z`, and publishes a GitHub Release whose notes list the merged pull requests.
   Merges that leave the version alone release nothing.
+- **Dependabot** opens weekly update pull requests into `dev` (`.github/dependabot.yml`), except
+  for Vite+, which is upgraded by hand (below).
+
+To upgrade Vite+, look up the newest version and the exact `vite-plus-core` it pins, in
+`frontend/`:
+
+```bash
+pnpm view vite-plus version
+pnpm view vite-plus@X.Y.Z dependencies.vite
+```
+
+Then, on a `chore/…` branch, set `vite-plus` to that version and the catalog's `vite` alias to the
+core it printed, both in `frontend/pnpm-workspace.yaml`. Run `pnpm install`, `pnpm exec vp build`
+and `pnpm exec vp check`. If `vite-plus` and the alias disagree, `vp` refuses to run.
 
 To release, bump `version` in `backend/pyproject.toml` on a `release/X.Y.Z` branch (and run
 `uv lock` in `backend/`), merge it into `dev` through a pull request, then open the pull request
