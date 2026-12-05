@@ -1,0 +1,185 @@
+# 0016 — Monthly rent invoices, made on a chosen day and emailed to the tenant
+
+- **Status:** Draft
+- **Depends on:** 0003 (mail settings), 0013, 0014
+- **Django apps:** `invoices`, `notifications`
+- **Touches:** frontend / backend / jobs
+- **Release:** minor (migration `invoices.0003`); no new Compose contents
+
+## Why
+Invoices exist only for municipal bills (0013). Rent is the bigger, steadier amount: Ruan wants
+each tenant invoiced for their rent automatically every month (e.g. Unit 24, R8 000), on a day
+Ruan chooses, and wants the app to email it to the tenant instead of downloading and sending
+the PDF by hand. Asked for on 2026-12-05.
+
+## Scope
+- In: a rent schedule per unit (amount, day of the month, due date, start and optional end);
+  a monthly invoice made from it by the worker; emailing an invoice, with its PDF attached, to
+  the unit's tenant, by hand from any invoice or automatically when a rent invoice is made;
+  rent invoices on `/invoices` alongside the bill ones, marked paid the same way.
+- Out (later specs): yearly escalation (Ruan edits the amount when it changes); pro-rating a
+  part month; putting rent and the municipal share on one invoice; reminders for overdue
+  invoices; recording the payment in the ledger automatically; Telegram delivery of invoices.
+
+## Design notes
+
+### Model
+
+`RentSchedule(TenantModel)`, one per rental unit (`realm_unique` on the unit):
+
+| Field | Notes |
+|---|---|
+| `rental_unit` | FK, PROTECT |
+| `amount` | Rent per month, incl. anything else; no VAT (residential rent is exempt) |
+| `description` | The invoice line, default "Rent" → printed as "Rent, December 2026" |
+| `issue_day` | 1–28, or 0 = the last day of the month |
+| `due_days` | Days after issue it's due; default 7 |
+| `starts_on` | The first month invoiced is the one containing this date |
+| `ends_on` | Optional; no invoices for months after it |
+| `email_automatically` | Off by default: when on, each new invoice is emailed to the tenant |
+| `is_enabled` | Pausing keeps the schedule without making invoices |
+
+`Invoice` changes (`invoices.0003`):
+- `kind`: `bill` | `rent`, so lists can filter and the UI can label them.
+- `bill` becomes nullable; a check constraint keeps it set on bill invoices and empty on rent
+  ones. `rent_schedule` is a new FK, SET_NULL, so a rent invoice outlives its schedule.
+- One rent invoice per (schedule, period), so the worker can't make a month twice.
+- `emailed_at`, `emailed_to`, `email_error`: the last send.
+- Numbers share the month's sequence with bill invoices (`2026-12-04`), so every invoice in a
+  realm still has one unique number.
+
+Editing a schedule changes future invoices only. An unpaid rent invoice can be edited (amount,
+description, due date) or deleted from `/invoices`, unlike a bill's; a paid one can't.
+
+### Jobs
+
+`make-due-rent-invoices`, a Hatchet task in `apps/invoices/tasks.py`, runs hourly across every
+realm. For each enabled schedule whose issue date for the current month (Africa/Johannesburg)
+has arrived and that has no invoice for this month, it makes one, and if
+`email_automatically` is on, emails it. It only makes the **current** month: if the worker was
+down on the day, it catches up later that month, but never back-fills earlier months. The
+unique (schedule, period) constraint is what stops a double invoice; it uses
+`select_for_update(skip_locked=True)` as summaries do.
+
+A schedule set up mid-month whose day has already passed makes this month's invoice on the
+next run (see Decisions).
+
+### Email
+
+- Sent through the realm's mail settings (Summaries → Delivery, 0003), from its from address,
+  to the unit's `tenant_email`. Reply-To is the invoice template's email when it has one.
+- Subject "Invoice 2026-12-04 from <template's From name>"; a short plain-text body with the
+  amount, due date and the payment reference; the PDF (0014) attached.
+- `POST /api/invoices/{id}/email/` `{to?}` sends it now; `to` defaults to the tenant's email.
+  It works for bill and rent invoices; the owner's invoice needs a `to`.
+- A failure (no mail settings, no tenant email, SMTP refused) is shown on the invoice and, for
+  the button, returned as the error. The invoice is still made.
+
+### API
+- `GET/POST/PATCH/DELETE /api/rent-schedules/`, realm-scoped. Deleting a schedule keeps its
+  invoices.
+- `GET /api/invoices/` gains `kind=bill|rent`.
+- `PATCH`/`DELETE /api/invoices/{id}/` allowed for unpaid rent invoices only; still 405 for bill
+  invoices.
+- `POST /api/invoices/{id}/email/`.
+- Realm-isolation tests: schedules hidden and 404 across realms; a schedule can't name another
+  realm's unit; another realm's invoice can't be emailed.
+
+### UI
+- **Units page:** each unit gets a **Rent** section: amount, "Invoice on the [25th ▾] of each
+  month", due after N days, start/end, "Email it to the tenant automatically" (disabled with a
+  hint when the unit has no tenant email or the realm has no mail settings), and the next
+  invoice's date, e.g. "Next invoice: 25 December 2026".
+- **Invoices page:** a Rent / Municipal chip on each row and a kind filter. Rent rows open an
+  edit dialog instead of a bill. Every row gets **Email** beside **PDF**, with a confirm
+  ("Send invoice 2026-12-04 to tenant@example.com?"), and shows "Emailed 25 Dec" or the error.
+- The bill page's invoice rows get the same Email action.
+- One-line rows with `flexCell`, stacked cards on phones, colours for light and dark.
+
+## Scenarios
+
+The examples use Unit 24, R8 000 a month, invoiced on the 25th, due 7 days later, tenant
+`tenant@example.com`.
+
+### AT-0016-01 — The invoice is made on the chosen day
+- Given Unit 24's rent schedule starts in December
+- When the worker runs on 24 December
+- Then there's no rent invoice
+- When it runs on 25 December
+- Then there's one unpaid invoice for Unit 24: "Rent, December 2026", R8 000.00, issued 25
+  December, due 1 January, numbered in December's sequence
+
+### AT-0016-02 — Only once a month
+- When the worker runs again on 25 and 28 December
+- Then Unit 24 still has one December rent invoice
+
+### AT-0016-03 — "Last day" follows the month
+- Given a schedule on the last day of the month
+- Then February's invoice is made on 28 February and March's on 31 March
+
+### AT-0016-04 — A missed day catches up, but not earlier months
+- Given the worker was down from 20 November to 3 December
+- When it runs on 3 December
+- Then November gets no invoice, and December's is made on the 25th as usual
+
+### AT-0016-05 — Paused and ended schedules make nothing
+- Given a paused schedule, or one that ended in November
+- Then no December invoice is made
+
+### AT-0016-06 — Changing the rent affects later months
+- Given December's invoice is made
+- When I change the rent to R8 400
+- Then December's stays R8 000 and January's is R8 400
+
+### AT-0016-07 — Emailed automatically
+- Given "Email it to the tenant automatically" is on and mail is set up
+- When December's invoice is made
+- Then tenant@example.com gets "Invoice 2026-12-04 from …" with the PDF attached, and the
+  invoice shows when and to whom it was emailed
+
+### AT-0016-08 — Not emailed unless asked
+- Given automatic email is off
+- When December's invoice is made
+- Then nothing is sent
+
+### AT-0016-09 — Email any invoice by hand
+- When I press Email on a municipal or rent invoice
+- Then the tenant gets it with its PDF, and it shows as emailed
+
+### AT-0016-10 — A failed email is shown, the invoice stays
+- Given the unit has no tenant email, or mail isn't set up
+- When the invoice is made or I press Email
+- Then the invoice exists, and I'm told why it wasn't sent
+
+### AT-0016-11 — Unpaid rent invoices can be edited; paid ones can't
+- When I change an unpaid rent invoice's amount or delete it
+- Then it changes
+- When it's paid
+- Then editing or deleting it is refused, and bill invoices still can't be edited directly
+
+### AT-0016-12 — Rent invoices are listed with the others
+- Then `/invoices` lists rent and bill invoices, filterable by kind, and rent invoices are
+  marked paid the same way
+
+### AT-0016-13 — Another realm can't see or use it
+- Given a schedule and invoice in another realm
+- Then I can't list, open, change or email them, and my schedule can't name their unit
+
+## Open questions (recommended answers first)
+1. **Send automatically, or make it and let me press Email?** Recommend a per-unit switch,
+   off by default, so the first one can be checked before trusting it.
+2. **Due date:** N days after the invoice (recommend, default 7), or a fixed day of the month?
+3. **Numbering:** share the month's sequence with bill invoices (recommend), or a separate one
+   like `R-2026-12-01`?
+4. **Set up mid-month after the day has passed:** make this month's invoice straight away
+   (recommend), or start next month?
+5. **Copy to you:** BCC the realm's from address on every invoice email so you have a record?
+   Recommend yes.
+6. **Deleting a schedule** that has invoices: recommend keeping the invoices rather than
+   refusing the delete.
+
+## Decisions
+_Filled in once Ruan answers the open questions._
+
+## Implementation notes
+_Filled in when Done._
