@@ -27,7 +27,15 @@ def _secret(value: str) -> str:
         raise DeliveryError("Saved credentials can't be read; enter them again.") from exc
 
 
-def send_email(settings: DeliverySettings, to: str, subject: str, body: str) -> None:
+def send_email(
+    settings: DeliverySettings,
+    to: str,
+    subject: str,
+    body: str,
+    attachments: list[tuple[str, bytes, str]] | None = None,
+    bcc: list[str] | None = None,
+    reply_to: list[str] | None = None,
+) -> None:
     if not settings.smtp_host or not settings.from_email:
         raise DeliveryError("Email isn't set up yet: add a mail server and from address.")
     connection = get_connection(
@@ -40,7 +48,16 @@ def send_email(settings: DeliverySettings, to: str, subject: str, body: str) -> 
         timeout=TIMEOUT_SECONDS,
     )
     try:
-        EmailMessage(subject, body, settings.from_email, [to], connection=connection).send()
+        EmailMessage(
+            subject,
+            body,
+            settings.from_email,
+            [to],
+            bcc=bcc,
+            connection=connection,
+            attachments=attachments,
+            reply_to=reply_to,
+        ).send()
     except (smtplib.SMTPException, OSError) as exc:
         raise DeliveryError(f"Could not send email: {exc}") from exc
 

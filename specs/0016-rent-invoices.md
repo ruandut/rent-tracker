@@ -1,6 +1,6 @@
 # 0016 — Monthly rent invoices, on their own or with the municipal charges, emailed to the tenant
 
-- **Status:** Draft
+- **Status:** Done (2026-12-05)
 - **Depends on:** 0003 (mail settings), 0013, 0014
 - **Django apps:** `invoices`, `notifications`
 - **Touches:** frontend / backend / jobs
@@ -87,8 +87,9 @@ down on the day, it catches up later that month, but never back-fills earlier mo
 unique (schedule, period) constraint is what stops a double invoice; it uses
 `select_for_update(skip_locked=True)` as summaries do.
 
-A schedule set up mid-month whose day has already passed makes this month's invoice on the
-next run (see Decisions).
+Saving a schedule runs the same step for it straight away, so one set up after this month's day
+has passed makes this month's invoice at once (see Decisions). A schedule remembers the last
+month it invoiced, so deleting an unpaid rent invoice doesn't make the worker issue it again.
 
 ### Email
 
@@ -233,6 +234,21 @@ The examples use Unit 24, R8 000 a month, invoiced on the 25th, due 7 days later
 - When I switch Unit 24 to separate invoices
 - Then that share gets its own municipal invoice straight away
 
+### AT-0016-21 — A deleted rent invoice isn't made again
+- Given December's rent invoice is made
+- When I delete it and the worker runs again in December
+- Then there's still no December rent invoice
+
+### AT-0016-22 — Set up after the day, this month's is made at once
+- When I set Unit 24's rent on 27 December, invoiced on the 25th
+- Then December's invoice is made straight away, issued 27 December and due 3 January, and the
+  next one is shown as 25 January
+
+### AT-0016-23 — Deleting a bill takes its charges off an unpaid rent invoice
+- Given December's combined invoice holds November's lines and is unpaid
+- When I delete November's bill
+- Then the invoice is back to the rent alone
+
 ## Decisions
 Ruan answered on 2026-12-05:
 - Automatic email is a per-unit switch, off by default, so the first invoice can be checked.
@@ -245,4 +261,44 @@ Ruan answered on 2026-12-05:
 - Deleting a schedule keeps its invoices.
 
 ## Implementation notes
-_Filled in when Done._
+
+Built as designed, with the three scenarios 21–23 added while building: they pin down the
+approved answers (straight away after the day; deleting keeps things as they are) that the
+first draft described but had no scenario for.
+
+- **Code:** `apps/invoices/models.py` (`RentSchedule`, `CombinedShare`, the invoice's `kind`,
+  `rent_schedule` and email fields), `rent.py` (making rent invoices, sending a waiting share
+  out, switching combining off), `services.py` (bills route a unit's share to a waiting
+  `CombinedShare` when its rent combines charges; `update_rent_invoice` keeps a rent invoice's
+  municipal lines in step and refuses over a paid one), `emailing.py`, `tasks.py`
+  (`make-due-rent-invoices`, hourly), migration `invoices.0003_rent_invoices`.
+  `apps/notifications/delivery.send_email` gained attachments, BCC and Reply-To.
+  Frontend: `src/components/rent-dialog.tsx` (opened from a Rent column on the Units page),
+  `src/components/bill-invoices.tsx` (Email, the kind label, waiting shares on the bill page),
+  `src/routes/_app/invoices/index.tsx` (Rent and Municipal filters, the rent invoice dialog).
+- **Combined invoices on the bill page** show only that bill's part of the invoice
+  (`bill_share_total`), so the "Invoices come to" check against the amount due still holds;
+  waiting shares count towards it too.
+- **The rent invoice's number** comes from the month it's for (`2026-12-…`), and a bill's
+  invoices from the bill's month, in the one shared sequence.
+- **Deleting an unpaid combined invoice** puts its municipal shares back to waiting for the
+  next rent invoice.
+- **Amounts** in the new API fields are numbers, like the rest of the API.
+- **Tests:** `apps/invoices/test_rent_invoices.py` (`test_at_0016_01` to `_23`, plus one rent
+  schedule per unit); realm isolation in `apps/realms/test_isolation.py`
+  (`test_at_0016_13_…`, and rent schedules in the shared list, detail and FK tests).
+  345 backend tests pass; `make check` and `vp build` pass.
+- **Checked by hand,** in the browser against a copy of the dev database with made-up data:
+  the Rent column and dialog on the Units page; the Invoices page with Rent, Rent + municipal
+  and Municipal rows, at desktop and 375 px wide (no sideways scrolling; on a phone the label
+  is hidden so the unit's name shows); a combined invoice on the bill page; a waiting share with
+  Invoice separately now; the Email dialog showing "Email isn't set up yet" without submitting
+  the bill form.
+- **Run against a real local Hatchet worker:** it registered `make-due-rent-invoices`, and
+  running the task made one due invoice.
+- **Not tested:** an email actually reaching a mail server. Tests use Django's in-memory mail
+  backend with the SMTP connection mocked, and the dev setup has no mail server. The hourly cron
+  firing on its own (the task was run on demand), and the `web` and `worker` containers, which
+  only run for real after a publish.
+- **Walkthrough:** the Invoices slide (0015) now shows rent invoices, with new screenshots and
+  caption.
