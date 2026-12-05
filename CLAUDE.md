@@ -112,6 +112,8 @@ this.
 - Table rows stay one consistent height. Give the main text column `flexCell` from
   `components/page.tsx`, and keep each line to a single ellipsized line.
 - Colours must work in both light and dark mode.
+- Vite+ is upgraded by hand, not by Dependabot (README, "Releases and CI"): `vite-plus` pins an
+  exact `vite-plus-core`, and the catalog's `vite` alias in `pnpm-workspace.yaml` must match it.
 
 ## Spec-driven workflow
 

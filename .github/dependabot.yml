@@ -17,6 +17,12 @@ updates:
     target-branch: dev
     schedule:
       interval: weekly
+    # vite-plus pins an exact vite-plus-core, which the catalog's vite alias must match. Dependabot
+    # bumps vite-plus without the alias and breaks vp, so these are upgraded by hand (README).
+    ignore:
+      - dependency-name: vite-plus
+      - dependency-name: vite
+      - dependency-name: "@voidzero-dev/vite-plus-core"
     groups:
       frontend:
         patterns: ["*"]
