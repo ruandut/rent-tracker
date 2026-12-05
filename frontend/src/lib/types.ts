@@ -255,7 +255,7 @@ export type BillPdfLine = {
 /** A line of an invoice, as issued: copied from the bill, with amounts as strings. */
 export type InvoiceLine = {
   section: string;
-  charge_type: BillChargeType;
+  charge_type: BillChargeType | "rent";
   description: string;
   charged_on: string | null;
   meter_number: string;
@@ -264,14 +264,53 @@ export type InvoiceLine = {
   amount_excl: string;
   vat: string;
   total: string;
+  /** On a rent invoice, a municipal line's bill and heading ("Municipal charges, November 2026"). */
+  bill?: Id;
+  bill_period?: string;
+  group?: string;
+};
+
+/** A unit's monthly rent, invoiced on a chosen day of each month. */
+export type RentSchedule = {
+  id: Id;
+  rental_unit: Id;
+  rental_unit_name: string;
+  amount: number;
+  description: string;
+  /** 1–28, or 0 for the month's last day. */
+  issue_day: number;
+  due_days: number;
+  starts_on: string;
+  ends_on: string | null;
+  /** The unit's municipal share goes on its rent invoice instead of one of its own. */
+  combine_municipal: boolean;
+  email_automatically: boolean;
+  is_enabled: boolean;
+  last_period: string | null;
+  next_issue_on: string | null;
+};
+
+/** A unit's share of a bill waiting for the unit's next rent invoice. */
+export type WaitingShare = {
+  rental_unit: Id;
+  rental_unit_name: string;
+  total: number;
+  goes_on: string | null;
 };
 
 /** What a bill's share comes to, for a unit or (with `owner`) the owner. Made by saving the bill. */
 export type Invoice = {
   id: Id;
+  /** "bill": a municipal bill's share. "rent": a month's rent, maybe with municipal charges. */
+  kind: "bill" | "rent";
   number: string;
-  bill: Id;
-  bill_period: string;
+  bill: Id | null;
+  bill_period: string | null;
+  /** The bills whose charges are on it. */
+  bills: { id: Id; period: string }[];
+  /** When listing one bill's invoices: the part of this invoice that bill makes up. */
+  bill_share_total: number | null;
+  rent_schedule: Id | null;
   rental_unit: Id | null;
   owner: boolean;
   rental_unit_name: string;
@@ -288,6 +327,11 @@ export type Invoice = {
   /** The invoice template its PDF uses. */
   template: { id: Id; name: string; has_payment_details: boolean };
   notes: string;
+  /** Where Email sends it unless told otherwise. */
+  tenant_email: string;
+  emailed_at: string | null;
+  emailed_to: string;
+  email_error: string;
 };
 
 /** Who a unit's invoices come from and where its tenant pays, printed on its invoice PDFs. */

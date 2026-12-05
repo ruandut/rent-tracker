@@ -81,7 +81,7 @@ def _parties(invoice: Invoice, settings: InvoiceTemplate) -> Table:
             [Paragraph("Invoice number", LABEL), Paragraph(escape(invoice.number), RIGHT_BOLD)],
             [Paragraph("Issued", LABEL), Paragraph(day(invoice.issued_on), RIGHT)],
             [Paragraph("Due", LABEL), Paragraph(day(invoice.due_on), RIGHT)],
-            [Paragraph("For", LABEL), Paragraph(f"{invoice.period:%B %Y} municipal bill", RIGHT)],
+            [Paragraph("For", LABEL), Paragraph(escape(invoice.subject), RIGHT)],
         ],
         colWidths=[28 * mm, 54 * mm],
         style=TableStyle(
@@ -111,7 +111,8 @@ def _parties(invoice: Invoice, settings: InvoiceTemplate) -> Table:
 
 
 def _detail(line: dict) -> str:
-    parts = [escape(line["section"])]
+    parts = [escape(line["group"])] if line.get("group") else []
+    parts.append(escape(line["section"]))
     if line.get("meter_number"):
         parts.append(f"meter {escape(line['meter_number'])}")
     if line.get("usage"):
@@ -216,7 +217,7 @@ def render_invoice(invoice: Invoice, settings: InvoiceTemplate) -> bytes:
         bottomMargin=18 * mm,
         title=f"Invoice {invoice.number}",
         author=settings.from_name or "",
-        subject=f"{invoice.period:%B %Y} municipal bill",
+        subject=invoice.subject,
     )
     story = [
         _parties(invoice, settings),

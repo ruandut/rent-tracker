@@ -1,9 +1,11 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { Plus } from "lucide-react";
+import { useState } from "react";
 
 import { CrudDialog, useCrudDialog } from "@/components/crud-dialog";
 import { Field } from "@/components/form";
 import { Money } from "@/components/money";
+import { issueDayLabel, RentDialog } from "@/components/rent-dialog";
 import { EmptyState, flexCell, Page, TableSkeleton } from "@/components/page";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -17,8 +19,9 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { Textarea } from "@/components/ui/textarea";
-import { useList, useRemove, useSave } from "@/lib/api";
-import type { RentalUnit } from "@/lib/types";
+import { useAll, useList, useRemove, useSave } from "@/lib/api";
+import { formatMoney } from "@/lib/format";
+import type { RentalUnit, RentSchedule } from "@/lib/types";
 
 export const Route = createFileRoute("/_app/units/")({
   staticData: { title: "Rental units" },
@@ -49,11 +52,14 @@ function UnitsPage() {
   const save = useSave<Form & { id?: number }>("units", "Rental unit");
   const remove = useRemove("units", "Rental unit");
   const { form, set, editing } = dialog;
+  const { data: schedules } = useAll<RentSchedule>("rent-schedules");
+  const rentOf = (unit: RentalUnit) => schedules?.find((s) => s.rental_unit === unit.id);
+  const [rentFor, setRentFor] = useState<RentalUnit | null>(null);
 
   return (
     <Page
       filters
-      description="The properties you rent out. In/out totals follow the date filter."
+      description="The properties you rent out. In/out totals follow the date filter. Set a unit's rent to have its invoice made every month."
       actions={
         <Button onClick={() => dialog.openNew()}>
           <Plus /> Add unit
@@ -69,6 +75,7 @@ function UnitsPage() {
               <TableRow>
                 <TableHead>Unit</TableHead>
                 <TableHead className="hidden sm:table-cell">Address</TableHead>
+                <TableHead>Rent</TableHead>
                 <TableHead className="text-right">In</TableHead>
                 <TableHead className="text-right">Out</TableHead>
                 <TableHead className="hidden text-right sm:table-cell">Net</TableHead>
@@ -87,6 +94,9 @@ function UnitsPage() {
                   <TableCell className="hidden max-w-56 truncate text-muted-foreground sm:table-cell">
                     {row.address || "—"}
                   </TableCell>
+                  <TableCell className="whitespace-nowrap">
+                    <RentCell schedule={rentOf(row)} onOpen={() => setRentFor(row)} />
+                  </TableCell>
                   <TableCell className="text-right">
                     <Money value={row.income} kind="income" />
                   </TableCell>
@@ -103,6 +113,15 @@ function UnitsPage() {
         </div>
       ) : (
         <EmptyState title="No rental units yet">Add one so you can filter by unit.</EmptyState>
+      )}
+
+      {rentFor && (
+        <RentDialog
+          key={rentFor.id}
+          unit={rentFor}
+          schedule={rentOf(rentFor)}
+          onClose={() => setRentFor(null)}
+        />
       )}
 
       <CrudDialog
@@ -177,5 +196,36 @@ function UnitsPage() {
         </Field>
       </CrudDialog>
     </Page>
+  );
+}
+
+/** The unit's rent and invoice day, or a button to set it. Opens the rent dialog, not the unit. */
+function RentCell({ schedule, onOpen }: { schedule?: RentSchedule; onOpen: () => void }) {
+  return (
+    <Button
+      type="button"
+      variant={schedule ? "ghost" : "outline"}
+      size="sm"
+      className="-ml-2"
+      title={schedule ? "Change the rent" : "Set the rent"}
+      onClick={(e) => {
+        e.stopPropagation();
+        onOpen();
+      }}
+    >
+      {schedule ? (
+        <span className={schedule.is_enabled ? "" : "text-muted-foreground line-through"}>
+          <span className="tabular-nums">{formatMoney(schedule.amount)}</span>
+          <span className="hidden text-muted-foreground md:inline">
+            {" "}
+            · {issueDayLabel(schedule.issue_day)}
+          </span>
+        </span>
+      ) : (
+        <>
+          <Plus /> Rent
+        </>
+      )}
+    </Button>
   );
 }

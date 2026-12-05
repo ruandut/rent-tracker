@@ -53,6 +53,14 @@ There's no frontend test runner yet, so every scenario here is **checked by hand
 ## Decisions
 - Real screens from made-up data only; no real names, addresses or amounts.
 
+## Changes
+
+- **2026-12-05, with 0016:** the Invoices screen shows rent invoices beside the municipal ones
+  (Rent, Rent + municipal and Municipal labels, and when each was emailed), and its caption says
+  rent is invoiced on a chosen day, with or without the municipal charges, and emailed. Both
+  screenshots were retaken at 1600 × 1000 from the branch's made-up data (Oak Street Rentals,
+  Flat A and Garden Cottage) with Playwright, and checked by eye in light and dark.
+
 ## Implementation notes
 - **Code:** `src/features/showcase/` (slider and screenshots), `src/routes/login.tsx`,
   `src/index.css`. Committed as 8ed56b1.

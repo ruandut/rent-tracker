@@ -1,3 +1,5 @@
+from decimal import Decimal
+
 from django.db import transaction
 from django.utils import timezone
 from rest_framework import serializers
@@ -5,13 +7,19 @@ from rest_framework import serializers
 from apps.ledger.models import Transaction
 from apps.realms.access import RealmScopedSerializer
 
-from .models import Invoice, InvoiceTemplate
+from .models import Invoice, InvoiceTemplate, RentSchedule
+from .rent import rent_line
+from .services import update_rent_invoice
 
 
 class InvoiceSerializer(RealmScopedSerializer):
-    """An invoice as issued. It's changed by editing its bill, apart from being paid."""
+    """An invoice as issued. A bill's changes through its bill, apart from being paid; an
+    unpaid rent invoice's rent line can be edited (RentInvoiceSerializer)."""
 
     owner = serializers.SerializerMethodField()
+    bills = serializers.SerializerMethodField()
+    bill_share_total = serializers.SerializerMethodField()
+    tenant_email = serializers.SerializerMethodField()
     rental_unit_name = serializers.SerializerMethodField()
     bill_period = serializers.DateField(source="bill.period", read_only=True)
     transaction_description = serializers.SerializerMethodField()
@@ -21,9 +29,13 @@ class InvoiceSerializer(RealmScopedSerializer):
         model = Invoice
         fields = [
             "id",
+            "kind",
             "number",
             "bill",
             "bill_period",
+            "bills",
+            "bill_share_total",
+            "rent_schedule",
             "rental_unit",
             "owner",
             "rental_unit_name",
@@ -39,8 +51,36 @@ class InvoiceSerializer(RealmScopedSerializer):
             "transaction_description",
             "template",
             "notes",
+            "tenant_email",
+            "emailed_at",
+            "emailed_to",
+            "email_error",
         ]
         read_only_fields = fields
+
+    def get_bills(self, invoice) -> list[dict]:
+        """The bills whose charges are on it: its own, or those a rent invoice carries."""
+        if invoice.bill_id:
+            return [{"id": invoice.bill_id, "period": invoice.bill.period}]
+        seen = {}
+        for line in invoice.lines:
+            if line.get("bill"):
+                seen.setdefault(line["bill"], line.get("bill_period"))
+        return [{"id": bill, "period": period} for bill, period in seen.items()]
+
+    def get_bill_share_total(self, invoice) -> float | None:
+        """When listing one bill's invoices: the part of this invoice that bill makes up."""
+        bill = self.context.get("bill_id")
+        if bill is None:
+            return None
+        if invoice.bill_id == bill:
+            return float(invoice.total)
+        lines = (Decimal(line["total"]) for line in invoice.lines if line.get("bill") == bill)
+        return float(sum(lines, Decimal("0.00")))
+
+    def get_tenant_email(self, invoice) -> str:
+        """Where Email sends it unless told otherwise."""
+        return invoice.rental_unit.tenant_email if invoice.rental_unit else ""
 
     def get_owner(self, invoice) -> bool:
         return invoice.rental_unit_id is None
@@ -92,6 +132,82 @@ class PaySerializer(RealmScopedSerializer):
     class Meta:
         model = Invoice
         fields = ["paid_on", "transaction", "notes"]
+
+
+class RentInvoiceSerializer(serializers.Serializer):
+    """Editing an unpaid rent invoice: its rent line, due date and notes. Municipal lines on it
+    change only through their bill."""
+
+    amount = serializers.DecimalField(max_digits=12, decimal_places=2, min_value=Decimal("0"))
+    description = serializers.CharField(max_length=100)
+    due_on = serializers.DateField(allow_null=True, required=False)
+    notes = serializers.CharField(allow_blank=True, required=False)
+
+    @staticmethod
+    def initial_for(invoice: Invoice) -> dict:
+        rent = next((line for line in invoice.lines if line.get("charge_type") == "rent"), None)
+        description = rent["description"] if rent else "Rent"
+        suffix = f", {invoice.period:%B %Y}"
+        return {
+            "amount": rent["total"] if rent else "0.00",
+            "description": description.removesuffix(suffix),
+            "due_on": invoice.due_on,
+            "notes": invoice.notes,
+        }
+
+    @transaction.atomic
+    def update(self, invoice, validated_data):
+        data = {**self.initial_for(invoice), **validated_data}
+        others = [line for line in invoice.lines if line.get("charge_type") != "rent"]
+        invoice.lines = [
+            rent_line(data["description"], invoice.period, Decimal(data["amount"])),
+            *others,
+        ]
+        invoice.due_on = data["due_on"]
+        invoice.notes = data["notes"]
+        invoice.save()
+        update_rent_invoice(invoice)
+        return invoice
+
+
+class RentScheduleSerializer(RealmScopedSerializer):
+    """A unit's monthly rent and when its invoice is made."""
+
+    realm_unique = {("rental_unit",): "This unit already has a rent schedule."}
+    rental_unit_name = serializers.CharField(source="rental_unit.name", read_only=True)
+    next_issue_on = serializers.SerializerMethodField()
+
+    class Meta:
+        model = RentSchedule
+        fields = [
+            "id",
+            "rental_unit",
+            "rental_unit_name",
+            "amount",
+            "description",
+            "issue_day",
+            "due_days",
+            "starts_on",
+            "ends_on",
+            "combine_municipal",
+            "email_automatically",
+            "is_enabled",
+            "last_period",
+            "next_issue_on",
+        ]
+        read_only_fields = ["last_period"]
+        # realm_unique replaces the one-to-one's own check, which looks across realms.
+        extra_kwargs = {"rental_unit": {"validators": []}, "amount": {"min_value": 0}}
+
+    def get_next_issue_on(self, schedule):
+        return schedule.next_issue_date(timezone.localdate())
+
+    def validate(self, attrs):
+        starts = attrs.get("starts_on", getattr(self.instance, "starts_on", None))
+        ends = attrs.get("ends_on", getattr(self.instance, "ends_on", None))
+        if starts and ends and ends < starts:
+            raise serializers.ValidationError({"ends_on": "Must be on or after the start."})
+        return attrs
 
 
 class InvoiceTemplateSerializer(RealmScopedSerializer):
