@@ -61,4 +61,4 @@ invoices spec written before that work.
 | [0013](0013-invoices.md) | Invoices from bills, marked paid | Done |
 | [0014](0014-invoice-pdfs-and-templates.md) | Invoice PDFs, with payment details from invoice templates | Done |
 | [0015](0015-login-walkthrough.md) | A walkthrough of the app beside the sign-in form | Done (checked by hand) |
-| [0016](0016-rent-invoices.md) | Monthly rent invoices, made on a chosen day and emailed | Draft |
+| [0016](0016-rent-invoices.md) | Monthly rent invoices, on their own or with the municipal charges, emailed | Draft |

@@ -1,4 +1,4 @@
-# 0016 — Monthly rent invoices, made on a chosen day and emailed to the tenant
+# 0016 — Monthly rent invoices, on their own or with the municipal charges, emailed to the tenant
 
 - **Status:** Draft
 - **Depends on:** 0003 (mail settings), 0013, 0014
@@ -16,9 +16,10 @@ the PDF by hand. Asked for on 2026-12-05.
 - In: a rent schedule per unit (amount, day of the month, due date, start and optional end);
   a monthly invoice made from it by the worker; emailing an invoice, with its PDF attached, to
   the unit's tenant, by hand from any invoice or automatically when a rent invoice is made;
-  rent invoices on `/invoices` alongside the bill ones, marked paid the same way.
+  rent invoices on `/invoices` alongside the bill ones, marked paid the same way; a per-unit
+  choice to put the unit's municipal charges on its rent invoice instead of a separate one.
 - Out (later specs): yearly escalation (Ruan edits the amount when it changes); pro-rating a
-  part month; putting rent and the municipal share on one invoice; reminders for overdue
+  part month; combining the owner's invoice with anything; reminders for overdue
   invoices; recording the payment in the ledger automatically; Telegram delivery of invoices.
 
 ## Design notes
@@ -37,6 +38,7 @@ the PDF by hand. Asked for on 2026-12-05.
 | `starts_on` | The first month invoiced is the one containing this date |
 | `ends_on` | Optional; no invoices for months after it |
 | `email_automatically` | Off by default: when on, each new invoice is emailed to the tenant |
+| `combine_municipal` | Off by default (separate invoices). On: the unit's municipal share goes on its next rent invoice |
 | `is_enabled` | Pausing keeps the schedule without making invoices |
 
 `Invoice` changes (`invoices.0003`):
@@ -50,6 +52,30 @@ the PDF by hand. Asked for on 2026-12-05.
 
 Editing a schedule changes future invoices only. An unpaid rent invoice can be edited (amount,
 description, due date) or deleted from `/invoices`, unlike a bill's; a paid one can't.
+
+### Rent and municipal charges on one invoice
+
+Each unit's rent settings choose **Municipal charges: separate invoice** (the default, as
+0013 works today) or **add to the rent invoice**. When adding:
+
+- **Saving a bill doesn't invoice that unit separately.** Its share **waits** for the unit's
+  next rent invoice. The bill page shows it as "Goes on Unit 24's rent invoice of 25 December"
+  instead of a number. A `CombinedShare(bill, rental_unit, invoice)` row records this, with
+  `invoice` empty while it waits; (bill, unit) stays unique across it and separate invoices.
+- **On the rent day** the invoice takes the rent line, then every waiting share's lines under
+  the bill's month ("Municipal charges, November 2026"), with their VAT. It has the rent's
+  number and due date. A bill saved after the rent day waits for next month's rent invoice.
+- **Invoice separately now:** a waiting share can be sent out on its own from the bill page,
+  as a normal bill invoice, when it shouldn't wait a month.
+- **Editing the bill later** follows 0013's rule: the combined invoice's municipal lines update
+  while it's unpaid; if it's paid, the save is refused with "Unit 24's invoice 2026-12-04 is
+  marked paid". Deleting the bill takes its lines off an unpaid combined invoice and is refused
+  when it's paid.
+- **Changing the setting** only affects bills saved afterwards. Turning it off sends any
+  waiting shares out as separate invoices straight away; invoices already made stay as they are.
+- The owner's invoice is always separate.
+- An unpaid combined invoice's rent line can be edited; its municipal lines change only through
+  their bill.
 
 ### Jobs
 
@@ -78,7 +104,11 @@ next run (see Decisions).
 ### API
 - `GET/POST/PATCH/DELETE /api/rent-schedules/`, realm-scoped. Deleting a schedule keeps its
   invoices.
-- `GET /api/invoices/` gains `kind=bill|rent`.
+- `GET /api/invoices/` gains `kind=bill|rent`. A combined invoice is `rent`, with
+  `bills`: the bills whose charges are on it.
+- `GET /api/invoices/?bill=<id>` also returns the combined invoices holding that bill's lines,
+  and the bill page gets its waiting shares from `GET /api/bills/{id}/waiting-shares/`.
+- `POST /api/bills/{id}/waiting-shares/{unit}/invoice-now/` sends a waiting share out alone.
 - `PATCH`/`DELETE /api/invoices/{id}/` allowed for unpaid rent invoices only; still 405 for bill
   invoices.
 - `POST /api/invoices/{id}/email/`.
@@ -87,13 +117,15 @@ next run (see Decisions).
 
 ### UI
 - **Units page:** each unit gets a **Rent** section: amount, "Invoice on the [25th ▾] of each
-  month", due after N days, start/end, "Email it to the tenant automatically" (disabled with a
+  month", due after N days, start/end, "Municipal charges: separate invoice / add to the rent
+  invoice", "Email it to the tenant automatically" (disabled with a
   hint when the unit has no tenant email or the realm has no mail settings), and the next
   invoice's date, e.g. "Next invoice: 25 December 2026".
 - **Invoices page:** a Rent / Municipal chip on each row and a kind filter. Rent rows open an
   edit dialog instead of a bill. Every row gets **Email** beside **PDF**, with a confirm
   ("Send invoice 2026-12-04 to tenant@example.com?"), and shows "Emailed 25 Dec" or the error.
-- The bill page's invoice rows get the same Email action.
+- The bill page's invoice rows get the same Email action; a waiting share shows which rent
+  invoice it goes on, with **Invoice separately now**.
 - One-line rows with `flexCell`, stacked cards on phones, colours for light and dark.
 
 ## Scenarios
@@ -165,21 +197,52 @@ The examples use Unit 24, R8 000 a month, invoiced on the 25th, due 7 days later
 - Given a schedule and invoice in another realm
 - Then I can't list, open, change or email them, and my schedule can't name their unit
 
-## Open questions (recommended answers first)
-1. **Send automatically, or make it and let me press Email?** Recommend a per-unit switch,
-   off by default, so the first one can be checked before trusting it.
-2. **Due date:** N days after the invoice (recommend, default 7), or a fixed day of the month?
-3. **Numbering:** share the month's sequence with bill invoices (recommend), or a separate one
-   like `R-2026-12-01`?
-4. **Set up mid-month after the day has passed:** make this month's invoice straight away
-   (recommend), or start next month?
-5. **Copy to you:** BCC the realm's from address on every invoice email so you have a record?
-   Recommend yes.
-6. **Deleting a schedule** that has invoices: recommend keeping the invoices rather than
-   refusing the delete.
+### AT-0016-14 — Separate invoices by default
+- Given Unit 24 keeps municipal charges separate
+- When I save November's bill and December's rent invoice is made
+- Then Unit 24 has a municipal invoice and a rent invoice, each with its own number
+
+### AT-0016-15 — Combined: the share waits for the rent invoice
+- Given Unit 24 adds municipal charges to its rent invoice
+- When I save November's bill on 10 December
+- Then Unit 24 gets no separate invoice, and the bill shows its share going on the rent invoice
+  of 25 December; the other units and the owner are invoiced as usual
+
+### AT-0016-16 — Combined: one invoice with rent and charges
+- When December's rent invoice is made
+- Then it has "Rent, December 2026" and the November municipal lines with their VAT, one
+  number, the rent's due date, and a total of the two
+
+### AT-0016-17 — Combined: a late bill goes on next month's
+- Given November's bill is saved on 27 December, after the rent invoice
+- Then its share waits for January's rent invoice
+
+### AT-0016-18 — Combined: invoice a waiting share now
+- When I press Invoice separately now on Unit 24's waiting share
+- Then it gets a normal municipal invoice, and the next rent invoice doesn't include it
+
+### AT-0016-19 — Combined: editing the bill updates or is refused
+- Given December's combined invoice holds November's lines
+- When I change Unit 24's share while the invoice is unpaid
+- Then the invoice's municipal lines and total update, keeping its number
+- When it's paid and I change the share or delete the bill
+- Then I'm told "Unit 24's invoice 2026-12-04 is marked paid", and nothing is saved
+
+### AT-0016-20 — Switching back to separate sends out what's waiting
+- Given Unit 24's share of November's bill is waiting
+- When I switch Unit 24 to separate invoices
+- Then that share gets its own municipal invoice straight away
 
 ## Decisions
-_Filled in once Ruan answers the open questions._
+Ruan answered on 2026-12-05:
+- Automatic email is a per-unit switch, off by default, so the first invoice can be checked.
+- The due date is a number of days after the invoice, 7 by default.
+- Rent invoices share the month's number sequence with bill invoices. Ruan also asked to choose
+  per unit whether rent and municipal charges are one invoice or separate; see "Rent and
+  municipal charges on one invoice".
+- A schedule set up after this month's day has passed makes this month's invoice straight away.
+- Every invoice email is BCC'd to the realm's from address, as a record.
+- Deleting a schedule keeps its invoices.
 
 ## Implementation notes
 _Filled in when Done._
