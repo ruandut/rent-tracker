@@ -7,12 +7,12 @@ Every feature starts as one file here: `NNNN-short-name.md`, copied from
 
 `Draft` → `Approved` → `In progress` → `Done`
 
-Each spec is built on its own branch, `spec/NNNN-short-name`, cut from `dev`, and reaches `dev`
-through a pull request once it's Done; GitHub won't take it any other way, and CI must pass.
-`dev` reaches `main`, and a release, through its own pull request, as CLAUDE.md describes.
+Each spec is built on its own branch, `spec/NNNN-short-name`, cut from `main`, and reaches
+`main` through a pull request once it's Done; GitHub won't take it any other way, and CI must
+pass. Merging doesn't release it: a release is its own pull request, as CLAUDE.md describes.
 
 ```bash
-git switch dev && git pull && git switch -c spec/0016-short-name
+git switch main && git pull && git switch -c spec/0016-short-name
 ```
 
 A spec is Done when every scenario has a passing test named `test_at_<spec>_<nn>_<what>`, every

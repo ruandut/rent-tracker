@@ -1,10 +1,9 @@
-# Version updates go to dev, like any other change, and reach main in the next release PR.
-# Security updates are separate: GitHub opens those against main as soon as an advisory lands.
+# Version updates come weekly; security updates as soon as an advisory lands. Both open pull
+# requests into main, like any other change.
 version: 2
 updates:
   - package-ecosystem: uv
     directory: /backend
-    target-branch: dev
     schedule:
       interval: weekly
     groups:
@@ -14,7 +13,6 @@ updates:
 
   - package-ecosystem: npm
     directory: /frontend
-    target-branch: dev
     schedule:
       interval: weekly
     # vite-plus pins an exact vite-plus-core, which the catalog's vite alias must match. Dependabot
@@ -30,7 +28,6 @@ updates:
 
   - package-ecosystem: github-actions
     directory: /
-    target-branch: dev
     schedule:
       interval: weekly
     groups:
@@ -39,6 +36,5 @@ updates:
 
   - package-ecosystem: docker
     directory: /
-    target-branch: dev
     schedule:
       interval: weekly
