@@ -1,6 +1,6 @@
 [project]
 name = "rent-tracker-backend"
-version = "0.5.0"
+version = "0.5.1"
 description = "Rental money tracker: Django + DRF + JWT + Hatchet + Postgres"
 authors = [{ name = "Ruan" }]
 requires-python = ">=3.14"
