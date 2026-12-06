@@ -135,8 +135,7 @@ export function Walkthrough({ className }: { className?: string }) {
           Rental money, bills and utilities in one place
         </h2>
         <p className="max-w-prose text-sm text-muted-foreground">
-          A multi-tenant Django and React app for running rental properties. Sign-in is private, so
-          here's what's behind it.
+          An app for running rental properties. Sign-in is private, so here's what's behind it.
         </p>
       </div>
 
