@@ -1,6 +1,6 @@
 # 0017 — Invoices made by hand, with their own lines; paid invoices can be reopened
 
-- **Status:** Draft
+- **Status:** Done (2026-12-06)
 - **Depends on:** 0013, 0014, 0016
 - **Django apps:** `invoices`
 - **Touches:** frontend / backend
@@ -99,7 +99,7 @@ with bank details.
 ### AT-0017-05 — Edit or delete it while unpaid
 - Given the hand-made invoice is unpaid
 - When I change a line, or delete it
-- Then the total and PDF follow, or it's gone; the number isn't reused by the next one
+- Then the total and PDF follow, or it's gone
 
 ### AT-0017-06 — Mark unpaid from the Invoices page
 - Given a bill invoice, a rent invoice and a hand-made invoice are marked paid
@@ -130,7 +130,7 @@ with bank details.
 - At 375 px wide, the New invoice dialog's lines stack, nothing scrolls sideways, and it reads
   in light and dark mode
 
-## Open questions
+## Open questions (answered; see Decisions)
 1. **"Custom template":** I've read this as choosing one of your **invoice templates** (who
    it's from, bank details) and then writing the lines freely. Or did you mean **saved
    line-item presets**, e.g. a "Deposit" template that fills in its lines? Recommended: the
@@ -144,7 +144,44 @@ with bank details.
    × price, defaulting to 1.
 
 ## Decisions
-_What Ruan chose, and any recommended answer Ruan accepted._
+On 2026-12-06 Ruan accepted every recommendation:
+1. "Custom template" means choosing one of the realm's invoice templates; the lines are written
+   freely. Saved line-item presets are a later spec.
+2. An invoice can be for a unit or for anyone (name, email, optional address).
+3. Paid invoices get Mark unpaid and Change payment everywhere; their lines and amounts change
+   only once they're unpaid.
+4. VAT is chosen per line, none or 15%, defaulting to none.
+5. Each line is quantity × unit price, the quantity defaulting to 1.
 
 ## Implementation notes
-_Filled in when Done._
+Built as designed. One change from the draft: AT-0017-05 no longer says a deleted invoice's
+number isn't reused. Numbers are the month's lowest free one, as for bill and rent invoices
+since 0013, so a deleted number can be taken again; keeping gaps would need a counter per
+month for every kind, which is a change of its own.
+
+- **Code:** `apps/invoices/models.py` (`Invoice.Kind.CUSTOM`, `template`, `party_*`, the
+  `custom_invoice_has_party` check, `party`/`recipient_email`/`is_owners`, `subject` for
+  hand-made invoices, `InvoiceTemplate.for_invoice` preferring the chosen template), migration
+  `invoices.0004_custom_invoices`, `serializers.py` (`CustomInvoiceSerializer`, `custom_line`:
+  amounts always worked out on the server), `views.py` (`POST /api/invoices/` for `kind:
+  "custom"` only; PATCH/DELETE for unpaid hand-made invoices; the owner filter leaves them
+  out), `pdf.py` (bill-to for someone who isn't a unit; quantity × price and VAT rate under a
+  line), `emailing.py` (their email and greeting).
+  Frontend: `src/components/custom-invoice-dialog.tsx` (New invoice, and opening one),
+  `src/components/bill-invoices.tsx` (`PaidMenu` with Change payment and Mark unpaid, used on
+  the Invoices page and a bill's page; `useUnpay`; `PayDialog` changes an existing payment;
+  the Other chip), `src/routes/_app/invoices/index.tsx` (New invoice, the Other filter, Mark
+  unpaid in the rent invoice dialog).
+- **Templates:** when the dialog's template isn't picked by hand, it follows the chosen unit's
+  template, else the default, and is saved on the invoice, so the PDF keeps it.
+- **Tests:** `apps/invoices/test_custom_invoices.py` (`test_at_0017_01` to `_09`);
+  `test_at_0017_10_…` in `apps/realms/test_isolation.py`, with a hand-made invoice added to
+  the other realm. 365 backend tests pass; `make check` and `vp build` pass.
+- **Checked by hand (AT-0017-11 and the flows),** in the browser against the branch's copy of
+  the dev database: made an invoice for the Studio with "Key replacement" 1 × R350 and "Paint"
+  3 × R100 at 15% VAT (R695, as the server worked it out), which stayed open with PDF and Email;
+  marked it paid, then Mark unpaid from the row's Paid menu without opening the row; changed a
+  paid rent invoice's payment from 4 to 5 November; the dialog with "Someone else" and two
+  lines at 375 px wide (lines stack, no sideways scroll); the table in light and dark mode.
+- **Not tested:** emailing a hand-made invoice through a real mail server (the tests use
+  Django's in-memory backend, as in 0016).

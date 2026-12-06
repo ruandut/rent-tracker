@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { CircleCheck, LayoutTemplate } from "lucide-react";
+import { CircleCheck, LayoutTemplate, Plus, Undo2 } from "lucide-react";
 import { useState } from "react";
 
 import {
@@ -10,10 +10,13 @@ import {
   InvoiceLines,
   InvoiceStatus,
   KindChip,
+  PaidMenu,
   PayDialog,
   PaymentDetailsNotice,
+  useUnpay,
 } from "@/components/bill-invoices";
 import { CrudDialog } from "@/components/crud-dialog";
+import { CustomInvoiceDialog } from "@/components/custom-invoice-dialog";
 import { Field, NativeSelect } from "@/components/form";
 import { EmptyState, flexCell, Page, Stat, TableSkeleton } from "@/components/page";
 import { Button } from "@/components/ui/button";
@@ -42,6 +45,7 @@ const SHOW: Record<string, { label: string; keep: (row: Invoice) => boolean }> =
   paid: { label: "Paid", keep: (row) => !!row.paid_on },
   rent: { label: "Rent", keep: (row) => row.kind === "rent" },
   bill: { label: "Municipal", keep: (row) => row.kind === "bill" },
+  custom: { label: "Other", keep: (row) => row.kind === "custom" },
   owner: { label: "The owner's", keep: (row) => row.owner },
 };
 
@@ -54,6 +58,8 @@ function InvoicesPage() {
   const rows = all?.filter(SHOW[show].keep);
   const [paying, setPaying] = useState<Invoice | null>(null);
   const [rentOpen, setRentOpen] = useState<Invoice | null>(null);
+  // An invoice made by hand, or "new" for the New invoice dialog.
+  const [customOpen, setCustomOpen] = useState<Invoice | "new" | null>(null);
   const navigate = useNavigate();
   const queryClient = useQueryClient();
 
@@ -64,13 +70,18 @@ function InvoicesPage() {
   return (
     <Page
       filters
-      description="Each unit's monthly rent, and each share of the municipal bills. A bill's invoices change only through the bill."
+      description="Each unit's monthly rent, each share of the municipal bills, and invoices you make by hand. A bill's invoices change only through the bill."
       actions={
-        <Button variant="outline" asChild>
-          <Link to="/invoice-templates">
-            <LayoutTemplate /> Invoice templates
-          </Link>
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <Button variant="outline" asChild>
+            <Link to="/invoice-templates">
+              <LayoutTemplate /> Invoice templates
+            </Link>
+          </Button>
+          <Button onClick={() => setCustomOpen("new")}>
+            <Plus /> New invoice
+          </Button>
+        </div>
       }
     >
       <PaymentDetailsNotice invoices={all ?? []} />
@@ -124,14 +135,22 @@ function InvoicesPage() {
                 <TableRow
                   key={row.id}
                   className="cursor-pointer"
-                  title={row.kind === "rent" ? "Open the rent invoice" : "Open the bill"}
+                  title={
+                    row.kind === "bill"
+                      ? "Open the bill"
+                      : row.kind === "rent"
+                        ? "Open the rent invoice"
+                        : "Open the invoice"
+                  }
                   onClick={() =>
                     row.kind === "rent"
                       ? setRentOpen(row)
-                      : void navigate({
-                          to: "/bills/$billId",
-                          params: { billId: String(row.bill) },
-                        })
+                      : row.kind === "custom"
+                        ? setCustomOpen(row)
+                        : void navigate({
+                            to: "/bills/$billId",
+                            params: { billId: String(row.bill) },
+                          })
                   }
                 >
                   <TableCell className="hidden tabular-nums sm:table-cell">{row.number}</TableCell>
@@ -156,7 +175,9 @@ function InvoicesPage() {
                   <TableCell className="w-0 text-right whitespace-nowrap">
                     <DownloadInvoiceButton invoice={row} />
                     <EmailInvoiceButton invoice={row} />
-                    {!row.paid_on && (
+                    {row.paid_on ? (
+                      <PaidMenu invoice={row} />
+                    ) : (
                       <Button
                         type="button"
                         variant="outline"
@@ -183,9 +204,17 @@ function InvoicesPage() {
             all?.length ? "None of this period's invoices match" : "No invoices in this period"
           }
         >
-          Invoices are made when a municipal bill is saved, and each month from the rent set on the
-          Units page.
+          Invoices are made when a municipal bill is saved, each month from the rent set on the
+          Units page, and by hand with New invoice.
         </EmptyState>
+      )}
+
+      {customOpen && (
+        <CustomInvoiceDialog
+          key={customOpen === "new" ? "new" : customOpen.id}
+          invoice={customOpen === "new" ? undefined : customOpen}
+          onClose={() => setCustomOpen(null)}
+        />
       )}
 
       {rentOpen && (
@@ -210,8 +239,16 @@ function InvoicesPage() {
  * A rent invoice. While it's unpaid its rent line, due date and notes can change, or it can be
  * deleted; municipal charges on it change only through their bill.
  */
-function RentInvoiceDialog({ invoice, onClose }: { invoice: Invoice; onClose: () => void }) {
+function RentInvoiceDialog({
+  invoice: opened,
+  onClose,
+}: {
+  invoice: Invoice;
+  onClose: () => void;
+}) {
   const queryClient = useQueryClient();
+  const [invoice, setInvoice] = useState(opened);
+  const unpay = useUnpay(setInvoice);
   const rent = invoice.lines.find((line) => line.charge_type === "rent");
   const suffix = `, ${formatMonth(invoice.period)}`;
   const [form, setForm] = useState({
@@ -293,9 +330,20 @@ function RentInvoiceDialog({ invoice, onClose }: { invoice: Invoice; onClose: ()
       </div>
       <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
         <span className="font-medium tabular-nums">Total {formatMoney(Number(invoice.total))}</span>
-        <span className="flex gap-1">
+        <span className="flex flex-wrap justify-end gap-1">
           <DownloadInvoiceButton invoice={invoice} label />
           <EmailInvoiceButton invoice={invoice} label />
+          {paid && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={unpay.isPending}
+              onClick={() => unpay.mutate(invoice)}
+            >
+              <Undo2 /> Mark unpaid
+            </Button>
+          )}
         </span>
       </div>
     </CrudDialog>

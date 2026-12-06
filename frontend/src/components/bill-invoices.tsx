@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import {
+  CalendarCog,
   ChevronDown,
   ChevronRight,
   CircleAlert,
@@ -8,12 +9,19 @@ import {
   Download,
   FileText,
   Mail,
+  Undo2,
 } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { toast } from "sonner";
 
 import { Field, NativeSelect } from "@/components/form";
 import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import {
   Dialog,
   DialogContent,
@@ -171,6 +179,7 @@ export function EmailStatus({ invoice }: { invoice: Invoice }) {
 /** Rent or Municipal, so the two kinds read apart in one list. */
 export function KindChip({ invoice }: { invoice: Invoice }) {
   const rent = invoice.kind === "rent";
+  const custom = invoice.kind === "custom";
   const combined = rent && invoice.bills.length > 0;
   return (
     <span
@@ -178,10 +187,12 @@ export function KindChip({ invoice }: { invoice: Invoice }) {
         "shrink-0 rounded-md px-1.5 py-0.5 text-[11px] font-medium",
         rent
           ? "bg-sky-100 text-sky-800 dark:bg-sky-950 dark:text-sky-300"
-          : "bg-muted text-muted-foreground",
+          : custom
+            ? "bg-violet-100 text-violet-800 dark:bg-violet-950 dark:text-violet-300"
+            : "bg-muted text-muted-foreground",
       )}
     >
-      {combined ? "Rent + municipal" : rent ? "Rent" : "Municipal"}
+      {combined ? "Rent + municipal" : rent ? "Rent" : custom ? "Other" : "Municipal"}
     </span>
   );
 }
@@ -270,16 +281,6 @@ export function BillInvoices({ bill }: { bill: Bill }) {
     },
     onError: (error) => toast.error(error.message),
   });
-  const unpay = useMutation({
-    mutationFn: (invoice: Invoice) =>
-      api<Invoice>(`/api/invoices/${invoice.id}/unpay/`, { method: "POST" }),
-    onSuccess: (invoice) => {
-      toast.success(`${invoice.number} marked unpaid`);
-      refresh();
-    },
-    onError: (error) => toast.error(error.message),
-  });
-
   const rows = invoices.data ?? [];
   const waits = waiting.data ?? [];
   const hasLines = bill.units.some((share) => share.lines.length > 0);
@@ -370,15 +371,7 @@ export function BillInvoices({ bill }: { bill: Bill }) {
                     <DownloadInvoiceButton invoice={invoice} label />
                     <EmailInvoiceButton invoice={invoice} label />
                     {invoice.paid_on ? (
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="sm"
-                        disabled={unpay.isPending}
-                        onClick={() => unpay.mutate(invoice)}
-                      >
-                        Mark unpaid
-                      </Button>
+                      <PaidMenu invoice={invoice} />
                     ) : (
                       <Button
                         type="button"
@@ -513,9 +506,15 @@ export function PayDialog({
   onClose: () => void;
   onPaid: () => void;
 }) {
-  const [paidOn, setPaidOn] = useState(today());
-  const [transaction, setTransaction] = useState("");
+  // Opened on a paid invoice, it changes the payment instead.
+  const changing = !!invoice.paid_on;
+  const [paidOn, setPaidOn] = useState(invoice.paid_on ?? today());
+  const [transaction, setTransaction] = useState(
+    invoice.transaction ? String(invoice.transaction) : "",
+  );
   const payments = usePayments(invoice);
+  const linkedMissing =
+    invoice.transaction !== null && !payments.data?.some((tx) => tx.id === invoice.transaction);
   const pay = useMutation({
     mutationFn: () =>
       api<Invoice>(`/api/invoices/${invoice.id}/pay/`, {
@@ -526,7 +525,9 @@ export function PayDialog({
         }),
       }),
     onSuccess: () => {
-      toast.success(`${invoice.number} marked paid`);
+      toast.success(
+        changing ? `${invoice.number}'s payment changed` : `${invoice.number} marked paid`,
+      );
       onPaid();
     },
   });
@@ -548,10 +549,14 @@ export function PayDialog({
     <Dialog open onOpenChange={(next) => !next && onClose()}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>Mark {invoice.rental_unit_name}'s invoice paid</DialogTitle>
+          <DialogTitle>
+            {changing
+              ? `Change ${invoice.rental_unit_name}'s payment`
+              : `Mark ${invoice.rental_unit_name}'s invoice paid`}
+          </DialogTitle>
           <DialogDescription>
-            {invoice.number} · {formatMoney(Number(invoice.total))}. While it's marked paid, the
-            bill can't change what it says.
+            {invoice.number} · {formatMoney(Number(invoice.total))}. While it's marked paid, what it
+            says can't change.
           </DialogDescription>
         </DialogHeader>
         <form id="pay-form" className="grid gap-4" onSubmit={submit}>
@@ -573,6 +578,11 @@ export function PayDialog({
                     ? "None"
                     : "No payments near the due date"}
               </option>
+              {linkedMissing && (
+                <option value={invoice.transaction ?? ""}>
+                  {invoice.transaction_description ?? "The linked payment"}
+                </option>
+              )}
               {payments.data?.map((tx) => (
                 <option key={tx.id} value={tx.id}>
                   {formatDate(tx.date)} · {formatMoney(tx.amount)}
@@ -588,10 +598,72 @@ export function PayDialog({
             Cancel
           </Button>
           <Button type="submit" form="pay-form" disabled={pay.isPending}>
-            {pay.isPending ? "Saving…" : "Mark paid"}
+            {pay.isPending ? "Saving…" : changing ? "Save" : "Mark paid"}
           </Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
+  );
+}
+
+/** Marks an invoice unpaid again; `onDone` gets it back as it is now. */
+export function useUnpay(onDone?: (invoice: Invoice) => void) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (invoice: Invoice) =>
+      api<Invoice>(`/api/invoices/${invoice.id}/unpay/`, { method: "POST" }),
+    onSuccess: (invoice) => {
+      toast.success(`${invoice.number} marked unpaid`);
+      void queryClient.invalidateQueries({ queryKey: ["invoices"] });
+      onDone?.(invoice);
+    },
+    onError: (error) => toast.error(error.message),
+  });
+}
+
+/**
+ * A paid invoice's menu: change its payment (date, ledger payment) or mark it unpaid. Clicks
+ * stop here, so a clickable row around it doesn't open too.
+ */
+export function PaidMenu({ invoice, label = true }: { invoice: Invoice; label?: boolean }) {
+  const queryClient = useQueryClient();
+  const [changing, setChanging] = useState(false);
+  const unpay = useUnpay();
+  return (
+    <span className="inline-flex" onClick={(e) => e.stopPropagation()}>
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            aria-label={`${invoice.number} is paid: change or mark unpaid`}
+            className="text-emerald-700 dark:text-emerald-400"
+          >
+            <CircleCheck />
+            {label && <span className="hidden md:inline">Paid</span>}
+            <ChevronDown />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className="w-44">
+          <DropdownMenuItem onClick={() => setChanging(true)}>
+            <CalendarCog /> Change payment
+          </DropdownMenuItem>
+          <DropdownMenuItem disabled={unpay.isPending} onClick={() => unpay.mutate(invoice)}>
+            <Undo2 /> Mark unpaid
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+      {changing && (
+        <PayDialog
+          invoice={invoice}
+          onClose={() => setChanging(false)}
+          onPaid={() => {
+            setChanging(false);
+            void queryClient.invalidateQueries({ queryKey: ["invoices"] });
+          }}
+        />
+      )}
+    </span>
   );
 }

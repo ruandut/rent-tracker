@@ -62,4 +62,4 @@ invoices spec written before that work.
 | [0014](0014-invoice-pdfs-and-templates.md) | Invoice PDFs, with payment details from invoice templates | Done |
 | [0015](0015-login-walkthrough.md) | A walkthrough of the app beside the sign-in form | Done (checked by hand) |
 | [0016](0016-rent-invoices.md) | Monthly rent invoices, on their own or with the municipal charges, emailed | Done |
-| [0017](0017-manual-invoices.md) | Invoices made by hand, with their own lines; paid invoices can be reopened | Draft |
+| [0017](0017-manual-invoices.md) | Invoices made by hand, with their own lines; paid invoices can be reopened | Done |

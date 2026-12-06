@@ -66,7 +66,13 @@ def _parties(invoice: Invoice, settings: InvoiceTemplate) -> Table:
     sender.append(_lines(_text(settings.from_address), contact))
 
     unit = invoice.rental_unit
-    if unit is None:
+    if unit is None and invoice.is_custom:
+        to = _lines(
+            f"<b>{escape(invoice.party_name)}</b>",
+            _text(invoice.party_address),
+            escape(invoice.party_email),
+        )
+    elif unit is None:
         to = _lines("<b>Owner's share</b>", escape(settings.from_name))
     else:
         to = _lines(
@@ -112,7 +118,12 @@ def _parties(invoice: Invoice, settings: InvoiceTemplate) -> Table:
 
 def _detail(line: dict) -> str:
     parts = [escape(line["group"])] if line.get("group") else []
-    parts.append(escape(line["section"]))
+    if line.get("section"):
+        parts.append(escape(line["section"]))
+    if line.get("quantity") and line["quantity"] != "1":
+        parts.append(f"{escape(line['quantity'])} × {rand(Decimal(line['unit_price']))}")
+    if line.get("vat_rate"):
+        parts.append(f"{line['vat_rate']}% VAT")
     if line.get("meter_number"):
         parts.append(f"meter {escape(line['meter_number'])}")
     if line.get("usage"):

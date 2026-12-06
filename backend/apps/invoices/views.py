@@ -23,6 +23,7 @@ from .models import Invoice, InvoiceTemplate, RentSchedule
 from .pdf import render_invoice
 from .rent import invoice_separately, make_rent_invoice, stop_combining
 from .serializers import (
+    CustomInvoiceSerializer,
     InvoiceSerializer,
     InvoiceTemplateSerializer,
     PaySerializer,
@@ -33,13 +34,13 @@ from .services import sync_invoices
 
 
 class InvoiceViewSet(RealmScopedViewSet):
-    """Invoices from bills and from rent schedules. Filters: date range (on the invoice's
-    month), unit, `bill`, `kind` (bill or rent), `status` (paid or unpaid) and `owner=true`.
-    A bill's invoices change through their bill, apart from pay/unpay; an unpaid rent invoice
-    can be edited or deleted."""
+    """Invoices from bills, from rent schedules, and made by hand. Filters: date range (on the
+    invoice's month), unit, `bill`, `kind` (bill, rent or custom), `status` (paid or unpaid) and
+    `owner=true`. A bill's invoices change through their bill, apart from pay/unpay; an unpaid
+    rent or hand-made invoice can be edited or deleted."""
 
     serializer_class = InvoiceSerializer
-    queryset = Invoice.objects.select_related("rental_unit", "transaction", "bill")
+    queryset = Invoice.objects.select_related("rental_unit", "transaction", "bill", "template")
     http_method_names = ["get", "post", "patch", "delete", "head", "options"]
 
     def get_serializer_context(self):
@@ -73,19 +74,26 @@ class InvoiceViewSet(RealmScopedViewSet):
         elif params.get("status") == "unpaid":
             qs = qs.filter(paid_on__isnull=True)
         if params.get("owner") == "true":
-            qs = qs.filter(rental_unit__isnull=True)
+            qs = qs.filter(rental_unit__isnull=True).exclude(kind=Invoice.Kind.CUSTOM)
         if params.get("kind") in Invoice.Kind.values:
             qs = qs.filter(kind=params["kind"])
         return qs
 
     def create(self, request, *args, **kwargs):
-        raise MethodNotAllowed(
-            "POST", detail="Invoices are made by saving a bill, or by a unit's rent schedule."
-        )
+        """Only hand-made invoices (`kind: "custom"`); bills and rent schedules make the rest."""
+        if request.data.get("kind") != Invoice.Kind.CUSTOM:
+            raise MethodNotAllowed(
+                "POST", detail="Invoices are made by saving a bill, or by a unit's rent schedule."
+            )
+        made = CustomInvoiceSerializer(data=request.data, context=self.get_serializer_context())
+        made.is_valid(raise_exception=True)
+        invoice = made.save()
+        data = InvoiceSerializer(invoice, context=self.get_serializer_context()).data
+        return Response(data, status=status.HTTP_201_CREATED)
 
     def _editable(self, method: str) -> Invoice:
         invoice = self.get_object()
-        if not invoice.is_rent:
+        if invoice.kind == Invoice.Kind.BILL:
             raise MethodNotAllowed(method, detail="A bill's invoices change through the bill.")
         if invoice.is_paid:
             raise ValidationError(
@@ -95,9 +103,14 @@ class InvoiceViewSet(RealmScopedViewSet):
 
     def partial_update(self, request, *args, **kwargs):
         invoice = self._editable("PATCH")
-        edit = RentInvoiceSerializer(
-            invoice, data={**RentInvoiceSerializer.initial_for(invoice), **request.data}
-        )
+        if invoice.is_custom:
+            edit = CustomInvoiceSerializer(
+                invoice, data=request.data, partial=True, context=self.get_serializer_context()
+            )
+        else:
+            edit = RentInvoiceSerializer(
+                invoice, data={**RentInvoiceSerializer.initial_for(invoice), **request.data}
+            )
         edit.is_valid(raise_exception=True)
         edit.save()
         return Response(InvoiceSerializer(invoice, context=self.get_serializer_context()).data)
