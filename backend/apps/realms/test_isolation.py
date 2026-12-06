@@ -84,6 +84,18 @@ def theirs(db):
         starts_on=date(2026, 10, 1),
     )
     make_rent_invoice(rent.id, date(2026, 10, 1))
+    template_of_theirs = InvoiceTemplate.objects.get(realm=realm)
+    custom = Invoice.objects.create(
+        realm=realm,
+        kind="custom",
+        rental_unit=unit,
+        template=template_of_theirs,
+        number="2026-10-09",
+        period=date(2026, 10, 1),
+        issued_on=date(2026, 10, 2),
+        total=Decimal("50"),
+        paid_on=date(2026, 10, 3),
+    )
     # A share of their bill waiting for a rent invoice, as if they combined charges.
     CombinedShare.objects.create(realm=realm, bill=Bill.objects.get(realm=realm), rental_unit=unit)
     return {
@@ -104,7 +116,8 @@ def theirs(db):
         "invoices": Invoice.objects.get(realm=realm, kind="bill"),
         "rent-invoices": Invoice.objects.get(realm=realm, kind="rent"),
         "rent-schedules": rent,
-        "invoice-templates": InvoiceTemplate.objects.get(realm=realm),
+        "invoice-templates": template_of_theirs,
+        "custom-invoices": custom,
     }
 
 
@@ -459,3 +472,31 @@ def test_at_0016_13_another_realm_cannot_see_or_use_rent_invoices(api, realm, th
     body = {"rental_unit": unit, "amount": "1", "starts_on": "2026-12-01"}
     assert api.post("/api/rent-schedules/", body, format="json").status_code == 400
     assert not RentSchedule.objects.filter(realm=realm).exists()
+
+
+def test_at_0017_10_another_realm_cannot_see_or_use_hand_made_invoices(api, realm, theirs):
+    mine = RentalUnit.objects.create(realm=realm, name="Mine")
+    body = {
+        "kind": "custom",
+        "period": "2026-12-01",
+        "lines": [{"description": "X", "unit_price": "1"}],
+    }
+    for naming in (
+        {"rental_unit": theirs["units"].id},
+        {"rental_unit": mine.id, "template": theirs["invoice-templates"].id},
+    ):
+        assert api.post("/api/invoices/", {**body, **naming}, format="json").status_code == 400
+    assert not Invoice.objects.filter(realm=realm).exists()
+
+    invoice = theirs["custom-invoices"]
+    listed = api.get("/api/invoices/", {"date_from": "2000-01-01", "kind": "custom"}).json()
+    assert listed == []
+    url = f"/api/invoices/{invoice.id}/"
+    assert api.get(url).status_code == 404
+    assert api.patch(url, {"notes": "x"}, format="json").status_code == 404
+    assert api.delete(url).status_code == 404
+    assert api.post(f"{url}unpay/").status_code == 404
+    assert api.post(f"{url}pay/", {"paid_on": "2026-12-01"}, format="json").status_code == 404
+    assert api.post(f"{url}email/", {"to": "me@example.com"}, format="json").status_code == 404
+    invoice.refresh_from_db()
+    assert (invoice.paid_on, invoice.notes, invoice.emailed_at) == (date(2026, 10, 3), "", None)

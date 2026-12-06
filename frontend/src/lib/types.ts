@@ -255,7 +255,7 @@ export type BillPdfLine = {
 /** A line of an invoice, as issued: copied from the bill, with amounts as strings. */
 export type InvoiceLine = {
   section: string;
-  charge_type: BillChargeType | "rent";
+  charge_type: BillChargeType | "rent" | "custom";
   description: string;
   charged_on: string | null;
   meter_number: string;
@@ -268,6 +268,10 @@ export type InvoiceLine = {
   bill?: Id;
   bill_period?: string;
   group?: string;
+  /** On a hand-made invoice's line. */
+  quantity?: string;
+  unit_price?: string;
+  vat_rate?: number;
 };
 
 /** A unit's monthly rent, invoiced on a chosen day of each month. */
@@ -303,8 +307,9 @@ export type WaitingShare = {
 /** What a bill's share comes to, for a unit or (with `owner`) the owner. Made by saving the bill. */
 export type Invoice = {
   id: Id;
-  /** "bill": a municipal bill's share. "rent": a month's rent, maybe with municipal charges. */
-  kind: "bill" | "rent";
+  /** "bill": a municipal bill's share. "rent": a month's rent, maybe with municipal charges.
+   * "custom": made by hand, with its own lines. */
+  kind: "bill" | "rent" | "custom";
   number: string;
   bill: Id | null;
   bill_period: string | null;
@@ -328,6 +333,10 @@ export type Invoice = {
   transaction_description: string | null;
   /** The invoice template its PDF uses. */
   template: { id: Id; name: string; has_payment_details: boolean };
+  /** Who a hand-made invoice is for when it isn't a unit. */
+  party_name: string;
+  party_email: string;
+  party_address: string;
   notes: string;
   /** Where Email sends it unless told otherwise. */
   tenant_email: string;
