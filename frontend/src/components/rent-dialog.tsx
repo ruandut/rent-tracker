@@ -1,12 +1,14 @@
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
+import { toast } from "sonner";
 
 import { CrudDialog } from "@/components/crud-dialog";
 import { Field, NativeSelect } from "@/components/form";
+import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { api, useRemove, useSave } from "@/lib/api";
-import { formatDate, today } from "@/lib/format";
-import type { DeliverySettings, RentalUnit, RentSchedule } from "@/lib/types";
+import { formatDate, formatMonth, today } from "@/lib/format";
+import type { DeliverySettings, Invoice, RentalUnit, RentSchedule } from "@/lib/types";
 
 /** "25th", for the day-of-month picker. */
 function ordinal(day: number) {
@@ -76,7 +78,7 @@ export function RentDialog({
       description={
         schedule?.next_issue_on
           ? `Next invoice: ${formatDate(schedule.next_issue_on)}. Changes apply from the next invoice.`
-          : "An invoice is made each month on the day you choose. If that day has passed this month, saving makes this month's straight away."
+          : "An invoice is made each month on the day you choose. If that day has passed this month, saving makes this month's straight away. Earlier months can be invoiced here once it's saved."
       }
       onSubmit={() =>
         save.mutate(
@@ -196,6 +198,58 @@ export function RentDialog({
         />
         Make invoices (untick to pause)
       </label>
+      {schedule && schedule.past_months.length > 0 && <PastMonth schedule={schedule} />}
     </CrudDialog>
+  );
+}
+
+/** Makes the rent invoice for an earlier month the worker never invoiced, on its own. */
+function PastMonth({ schedule }: { schedule: RentSchedule }) {
+  const queryClient = useQueryClient();
+  const [picked, setPicked] = useState("");
+  const month = schedule.past_months.includes(picked) ? picked : schedule.past_months[0];
+  const make = useMutation({
+    mutationFn: () =>
+      api<Invoice>(`/api/rent-schedules/${schedule.id}/invoice-month/`, {
+        method: "POST",
+        body: JSON.stringify({ period: month }),
+      }),
+    onSuccess: (invoice) => {
+      toast.success(`Invoice ${invoice.number} made for ${formatMonth(invoice.period)}`);
+      void queryClient.invalidateQueries();
+    },
+    onError: (error) => toast.error(error.message),
+  });
+  return (
+    <div className="grid gap-2 border-t pt-4">
+      <Field label="Invoice a past month" htmlFor="r-past">
+        <div className="flex gap-2">
+          <NativeSelect
+            id="r-past"
+            className="min-w-0 flex-1"
+            value={month}
+            onChange={(e) => setPicked(e.target.value)}
+          >
+            {schedule.past_months.map((period) => (
+              <option key={period} value={period}>
+                {formatMonth(period)}
+              </option>
+            ))}
+          </NativeSelect>
+          <Button
+            type="button"
+            variant="outline"
+            disabled={make.isPending}
+            onClick={() => make.mutate()}
+          >
+            {make.isPending ? "Making…" : "Make invoice"}
+          </Button>
+        </div>
+      </Field>
+      <p className="text-xs text-muted-foreground">
+        Earlier months with no rent invoice yet. It's dated on that month's invoice day, with the
+        rent alone, and isn't emailed. Mark it paid on the Invoices page.
+      </p>
+    </div>
   );
 }
