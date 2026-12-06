@@ -6,13 +6,13 @@ trigger `ledger-ping` from the Hatchet dashboard and it reports the transaction 
 """
 
 from foundation.jobs.hatchet import get_hatchet
-from hatchet_sdk import Context, EmptyModel
+from hatchet_sdk import Context
 
 hatchet = get_hatchet()
 
 
 @hatchet.task(name="ledger-ping")
-def ledger_ping(input: EmptyModel, ctx: Context) -> dict:
+def ledger_ping(input: None, ctx: Context) -> dict:
     from .models import Transaction
 
     return {"transactions": Transaction.objects.count()}
