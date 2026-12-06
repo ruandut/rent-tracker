@@ -93,7 +93,7 @@ class BillViewSet(RealmScopedViewSet):
             units = set(RentalUnit.objects.filter(realm=request.realm).values_list("id", flat=True))
             draft = read_bill(text, template.definition, owners, units)
         except ReadError as exc:
-            raise ValidationError({"file": [str(exc)]}) from exc
+            raise ValidationError({"file": [exc.message]}) from exc
         existing = Bill.objects.filter(
             realm=request.realm,
             account_number=draft["values"]["account_number"],

@@ -7,6 +7,7 @@ import {
   CircleCheck,
   Download,
   FileText,
+  Mail,
 } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { toast } from "sonner";
@@ -24,7 +25,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { api, apiBlob } from "@/lib/api";
 import { formatDate, formatMoney, parseLocal, toIso, today } from "@/lib/format";
-import type { Bill, Invoice, Transaction } from "@/lib/types";
+import type { Bill, Invoice, Transaction, WaitingShare } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 const cents = (value: number | string) => Math.round(Number(value) * 100);
@@ -60,6 +61,128 @@ export function DownloadInvoiceButton({ invoice, label }: { invoice: Invoice; la
       <Download />
       {label && "PDF"}
     </Button>
+  );
+}
+
+/** Emails the invoice's PDF to the tenant (or an address given), after asking. */
+export function EmailInvoiceButton({ invoice, label }: { invoice: Invoice; label?: boolean }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <Button
+        type="button"
+        variant="ghost"
+        size={label ? "sm" : "icon-sm"}
+        aria-label={`Email ${invoice.number}`}
+        title="Email it"
+        onClick={(e) => {
+          e.stopPropagation();
+          setOpen(true);
+        }}
+      >
+        <Mail />
+        {label && "Email"}
+      </Button>
+      {open && <EmailDialog invoice={invoice} onClose={() => setOpen(false)} />}
+    </>
+  );
+}
+
+function EmailDialog({ invoice, onClose }: { invoice: Invoice; onClose: () => void }) {
+  const queryClient = useQueryClient();
+  const [to, setTo] = useState(invoice.tenant_email);
+  const send = useMutation({
+    mutationFn: () =>
+      api<Invoice>(`/api/invoices/${invoice.id}/email/`, {
+        method: "POST",
+        body: JSON.stringify({ to: to === invoice.tenant_email ? "" : to }),
+      }),
+    onSuccess: (sent) => {
+      toast.success(`${sent.number} emailed to ${sent.emailed_to}`);
+      void queryClient.invalidateQueries({ queryKey: ["invoices"] });
+      onClose();
+    },
+    onError: () => void queryClient.invalidateQueries({ queryKey: ["invoices"] }),
+  });
+  const submit = (e: FormEvent) => {
+    // Portalled, but React still bubbles this submit to the bill's own form.
+    e.preventDefault();
+    e.stopPropagation();
+    send.mutate();
+  };
+  return (
+    <Dialog open onOpenChange={(next) => !next && onClose()}>
+      <DialogContent className="sm:max-w-md" onClick={(e) => e.stopPropagation()}>
+        <DialogHeader>
+          <DialogTitle>Email invoice {invoice.number}?</DialogTitle>
+          <DialogDescription>
+            {invoice.rental_unit_name} · {formatMoney(Number(invoice.total))}. The PDF is attached,
+            and you get a copy.
+            {invoice.emailed_at &&
+              ` It was last sent to ${invoice.emailed_to} on ${formatDate(invoice.emailed_at.slice(0, 10))}.`}
+          </DialogDescription>
+        </DialogHeader>
+        <form id="email-form" className="grid gap-4" onSubmit={submit}>
+          <Field label="To" htmlFor="email-to">
+            <Input
+              id="email-to"
+              type="email"
+              required
+              placeholder={invoice.owner ? "Who gets the owner's invoice" : "The tenant's email"}
+              value={to}
+              onChange={(e) => setTo(e.target.value)}
+            />
+          </Field>
+          {send.error && <p className="text-sm text-destructive">{send.error.message}</p>}
+        </form>
+        <DialogFooter className="gap-2">
+          <Button type="button" variant="outline" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button type="submit" form="email-form" disabled={send.isPending}>
+            <Mail /> {send.isPending ? "Sending…" : "Send"}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/** "Emailed 25 Dec", or why the last try failed. */
+export function EmailStatus({ invoice }: { invoice: Invoice }) {
+  if (invoice.email_error) {
+    return (
+      <span
+        className="truncate text-xs text-rose-700 dark:text-rose-400"
+        title={invoice.email_error}
+      >
+        Not emailed: {invoice.email_error}
+      </span>
+    );
+  }
+  if (!invoice.emailed_at) return null;
+  return (
+    <span className="truncate text-xs text-muted-foreground" title={invoice.emailed_to}>
+      Emailed {formatDate(invoice.emailed_at.slice(0, 10))}
+    </span>
+  );
+}
+
+/** Rent or Municipal, so the two kinds read apart in one list. */
+export function KindChip({ invoice }: { invoice: Invoice }) {
+  const rent = invoice.kind === "rent";
+  const combined = rent && invoice.bills.length > 0;
+  return (
+    <span
+      className={cn(
+        "shrink-0 rounded-md px-1.5 py-0.5 text-[11px] font-medium",
+        rent
+          ? "bg-sky-100 text-sky-800 dark:bg-sky-950 dark:text-sky-300"
+          : "bg-muted text-muted-foreground",
+      )}
+    >
+      {combined ? "Rent + municipal" : rent ? "Rent" : "Municipal"}
+    </span>
   );
 }
 
@@ -123,6 +246,21 @@ export function BillInvoices({ bill }: { bill: Bill }) {
     queryKey: ["invoices", "bill", bill.id],
     queryFn: () => api<Invoice[]>(`/api/invoices/?bill=${bill.id}`),
   });
+  const waiting = useQuery({
+    queryKey: ["invoices", "waiting", bill.id],
+    queryFn: () => api<WaitingShare[]>(`/api/bills/${bill.id}/waiting-shares/`),
+  });
+  const invoiceNow = useMutation({
+    mutationFn: (share: WaitingShare) =>
+      api<Invoice>(`/api/bills/${bill.id}/waiting-shares/${share.rental_unit}/invoice-now/`, {
+        method: "POST",
+      }),
+    onSuccess: (invoice) => {
+      toast.success(`${invoice.rental_unit_name} invoiced on ${invoice.number}`);
+      refresh();
+    },
+    onError: (error) => toast.error(error.message),
+  });
   const refresh = () => void queryClient.invalidateQueries({ queryKey: ["invoices"] });
   const create = useMutation({
     mutationFn: () => api<Invoice[]>(`/api/bills/${bill.id}/invoices/`, { method: "POST" }),
@@ -143,8 +281,13 @@ export function BillInvoices({ bill }: { bill: Bill }) {
   });
 
   const rows = invoices.data ?? [];
+  const waits = waiting.data ?? [];
   const hasLines = bill.units.some((share) => share.lines.length > 0);
-  const totalCents = rows.reduce((sum, invoice) => sum + cents(invoice.total), 0);
+  // A rent invoice carrying this bill's charges counts only for its part of the bill.
+  const shareOf = (invoice: Invoice) => invoice.bill_share_total ?? invoice.total;
+  const totalCents =
+    rows.reduce((sum, invoice) => sum + cents(shareOf(invoice)), 0) +
+    waits.reduce((sum, share) => sum + cents(share.total), 0);
   const dueCents = bill.amount_due === null ? null : cents(bill.amount_due);
   const unpaid = rows.filter((invoice) => !invoice.paid_on).length;
 
@@ -164,7 +307,7 @@ export function BillInvoices({ bill }: { bill: Bill }) {
 
       {invoices.isPending ? (
         <p className="text-sm text-muted-foreground">Loading…</p>
-      ) : rows.length === 0 ? (
+      ) : rows.length === 0 && waits.length === 0 ? (
         <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
           <p className="text-muted-foreground">
             {hasLines
@@ -205,15 +348,27 @@ export function BillInvoices({ bill }: { bill: Bill }) {
                       {invoice.rental_unit_name}{" "}
                       <span className="font-normal text-muted-foreground tabular-nums">
                         {invoice.number}
+                        {invoice.kind === "rent" && " · on the rent invoice"}
                       </span>
                     </span>
-                    <InvoiceStatus invoice={invoice} />
+                    <span className="flex min-w-0 gap-2">
+                      <InvoiceStatus invoice={invoice} />
+                      <EmailStatus invoice={invoice} />
+                    </span>
                   </div>
-                  <span className="text-right font-medium tabular-nums">
-                    {formatMoney(Number(invoice.total))}
+                  <span
+                    className="text-right font-medium tabular-nums"
+                    title={
+                      invoice.kind === "rent"
+                        ? `This bill's part. The invoice comes to ${formatMoney(Number(invoice.total))} with rent.`
+                        : undefined
+                    }
+                  >
+                    {formatMoney(Number(shareOf(invoice)))}
                   </span>
                   <div className="col-span-3 flex justify-end gap-1 sm:col-span-1">
                     <DownloadInvoiceButton invoice={invoice} label />
+                    <EmailInvoiceButton invoice={invoice} label />
                     {invoice.paid_on ? (
                       <Button
                         type="button"
@@ -240,10 +395,39 @@ export function BillInvoices({ bill }: { bill: Bill }) {
               </li>
             );
           })}
+          {waits.map((share) => (
+            <li key={`waiting-${share.rental_unit}`} className="border-t first:border-t-0">
+              <div className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-2 gap-y-0.5 py-2 sm:grid-cols-[auto_minmax(0,1fr)_auto_auto]">
+                <span className="size-8" />
+                <div className="grid min-w-0">
+                  <span className="truncate font-medium">{share.rental_unit_name}</span>
+                  <span className="truncate text-xs font-medium text-sky-700 dark:text-sky-400">
+                    {share.goes_on
+                      ? `Goes on the rent invoice of ${formatDate(share.goes_on)}`
+                      : "Waiting for a rent invoice (rent is paused)"}
+                  </span>
+                </div>
+                <span className="text-right font-medium tabular-nums">
+                  {formatMoney(Number(share.total))}
+                </span>
+                <div className="col-span-3 flex justify-end gap-1 sm:col-span-1">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={invoiceNow.isPending}
+                    onClick={() => invoiceNow.mutate(share)}
+                  >
+                    <FileText /> Invoice separately now
+                  </Button>
+                </div>
+              </div>
+            </li>
+          ))}
         </ul>
       )}
 
-      {rows.length > 0 && dueCents !== null && (
+      {rows.length + waits.length > 0 && dueCents !== null && (
         <p className="border-t pt-3 text-sm">
           <span className="text-muted-foreground">Invoices come to </span>
           <span className="font-medium tabular-nums">{formatMoney(totalCents / 100)}</span>
@@ -276,13 +460,16 @@ export function BillInvoices({ bill }: { bill: Bill }) {
   );
 }
 
-function InvoiceLines({ invoice }: { invoice: Invoice }) {
+export function InvoiceLines({ invoice }: { invoice: Invoice }) {
   return (
     <div className="mb-3 ml-9 grid gap-1 rounded-lg bg-muted/50 p-3 text-sm">
       {invoice.lines.map((line, index) => (
         <div key={index} className="grid grid-cols-[minmax(0,1fr)_auto] gap-2">
           <span className="truncate">
-            <span className="text-muted-foreground">{line.section} · </span>
+            <span className="text-muted-foreground">
+              {line.group ? `${line.group} · ` : ""}
+              {line.section} ·{" "}
+            </span>
             {line.description || "—"}
             <span className="text-muted-foreground">
               {line.meter_number && ` · ${line.meter_number}`}

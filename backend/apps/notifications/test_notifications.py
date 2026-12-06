@@ -1,3 +1,4 @@
+import smtplib
 from datetime import datetime, timedelta
 from decimal import Decimal
 from unittest.mock import patch
@@ -231,3 +232,48 @@ def test_at_0003_19_send_test_reports_without_touching_the_schedule(api, realm):
     assert "isn't set up" in res.json()["error"]
     item.refresh_from_db()
     assert item.next_run_at == before
+
+
+@pytest.mark.parametrize(
+    ("failure", "message"),
+    [
+        (
+            smtplib.SMTPAuthenticationError(535, b"5.7.8 internal-relay-01 auth failed"),
+            "The mail server refused the username or password.",
+        ),
+        (
+            smtplib.SMTPSenderRefused(553, b"internal-relay-01 sender denied", "rent@example.com"),
+            "The mail server won't send from rent@example.com.",
+        ),
+        (
+            smtplib.SMTPRecipientsRefused({"me@example.com": (550, b"internal-relay-01 no")}),
+            "The mail server refused the recipient's address.",
+        ),
+        (
+            smtplib.SMTPDataError(554, b"internal-relay-01 rejected"),
+            "The mail server refused the email. Check the mail settings.",
+        ),
+        (
+            smtplib.SMTPServerDisconnected("internal-relay-01 went away"),
+            "Could not reach the mail server at mail.test:587.",
+        ),
+        (
+            ConnectionRefusedError(61, "internal-relay-01 refused"),
+            "Could not reach the mail server at mail.test:587.",
+        ),
+    ],
+)
+def test_at_0003_20_a_mail_server_failure_is_explained_in_plain_words(
+    realm, failure, message, caplog
+):
+    DeliverySettings.objects.create(
+        realm=realm, smtp_host="mail.test", smtp_port=587, from_email="rent@example.com"
+    )
+    with (
+        patch("apps.notifications.delivery.EmailMessage.send", side_effect=failure),
+        pytest.raises(DeliveryError) as raised,
+    ):
+        delivery.deliver(schedule(realm), "Subject", "Body")
+    assert raised.value.message == message
+    assert "internal-relay-01" not in raised.value.message
+    assert "internal-relay-01" in caplog.text

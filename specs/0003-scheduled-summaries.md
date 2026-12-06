@@ -115,6 +115,12 @@ monthly or once) instead of having to open the app.
 - When I press Send test and delivery isn't set up
 - Then I see why it failed, and the schedule's next run is unchanged
 
+### AT-0003-20 — A mail server failure is explained in plain words
+- Given my mail server refuses the login, the from address or the recipient, or can't be reached
+- When an email is sent
+- Then I'm told which of those went wrong, without the server's own reply, which goes to the
+  server log instead
+
 ## Decisions
 - Hatchet stays in production for this task (and later backups).
 
@@ -123,5 +129,8 @@ monthly or once) instead of having to open the app.
   `tasks.py`); frontend `src/routes/_app/summaries/`.
 - **Tests:** `apps/notifications/test_notifications.py`; realm isolation of settings and
   Send test in `apps/realms/test_isolation.py`.
+- **Error messages** (AT-0003-20, added 2026-12-06): `DeliveryError` is an
+  `apps.core.errors.UserFacingError`, and views show its `.message`, never `str(exc)`. A mail
+  server's reply used to be shown as is; CodeQL flagged that as exposing exception details.
 - **Checked live:** an email summary arrived from the NAS on 2026-11-06. **Not confirmed:** a
   live Telegram send, which has never been watched arriving from here.

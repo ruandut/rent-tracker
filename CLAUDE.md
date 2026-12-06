@@ -7,13 +7,14 @@ rules that aren't obvious from the code.
 
 ## Git, CI, releases and deployment
 
-The flow: a spec's branch → pull request into `dev` → CI → merge → pull request `dev` → `main` →
-CI on the PR → merge → CI on `main` → the image is published → if `backend/pyproject.toml`'s
+The flow: changes land on `dev` (pushed directly, or merged from a branch) → CI on `dev` →
+pull request `dev` → `main` → CI on the PR → merge → CI on `main` → the image is published → if `backend/pyproject.toml`'s
 version is new, that's a release, and the NAS can update to it. `main` is always green. The
 README's "Releases and CI", "Updating" and "Rolling back" sections are the user-facing version of
 this.
 
-- **CI** (`.github/workflows/ci.yml`) runs on every pull request and on every push to `main`. Its
+- **CI** (`.github/workflows/ci.yml`) runs on every pull request and on every push to `main` and
+  `dev`. Its
   jobs run side by side: `source` (pull requests only: fails a pull request into `main` that
   isn't from this repo's `dev`), `lint` (ruff check and format, installing only the `lint` dependency
   group; the frontend's `vp build` and `vp check`; `docker buildx build --check .`) and `test`
@@ -30,7 +31,7 @@ this.
 - **The NAS runs `latest`**, so only releases reach it. The app shows its version and commit at
   the bottom of the user menu (`/api/auth/me/`'s `app`; the public healthcheck doesn't say).
 - **Releasing** is bumping `version` in `backend/pyproject.toml` (and `uv lock`) on a
-  `release/X.Y.Z` branch, through `dev`, then the `dev` → `main` PR. Bump
+  `release/X.Y.Z` branch or directly on `dev`, then the `dev` → `main` PR. Bump
   only when Ruan asks; never tag by hand, and never move or delete a published tag or image
   version: rolling back pins them. Patch for fixes; minor for features, migrations or new
   Compose contents (say which in the PR, so the notes carry it); major for breaking changes.
@@ -40,18 +41,23 @@ this.
   patch release instead.
 - **Rulesets on GitHub** (not in the repo; Settings → Rules), with no one able to bypass them:
   "Protect main" requires a pull request, the `source`, `lint` and `test` checks and the branch up
-  to date, and blocks force pushes and deletion. "Protect dev" is the same without `source`, so
-  nothing reaches `dev` but a pull request that passed CI. "Protect release tags" stops `v*` tags
-  being moved or deleted. The job names `source`, `lint` and `test` are those checks: rename or
-  add a required job only together with the rulesets, or every PR waits forever.
-- **Every change goes through a branch and a pull request into `dev`**; GitHub refuses direct
-  pushes to `dev` and `main`. A feature is built on `spec/NNNN-short-name` (the spec file's
-  name), cut from an up-to-date `dev`, with its spec, code and tests. Changes that aren't a
-  feature use `fix/…`, `docs/…` or `chore/…`, and a release `release/X.Y.Z`. Dependabot opens its
-  own. Delete a branch once it's merged.
-- Never commit, merge or push to `main` unless Ruan asks; `dev` reaches `main` through a pull
-  request. Never merge any pull request (into `dev` or `main`) or turn on auto-merge unless Ruan
-  asks.
+  to date, and blocks force pushes and deletion. "Protect dev" only blocks force pushes and
+  deletion: `dev` takes direct pushes and merges, and CI on `dev` shows whether it's ready for
+  `main`. "Protect release tags" stops `v*` tags being moved or deleted. The job names `source`,
+  `lint` and `test` are "Protect main"'s checks: rename or add a required job only together with
+  it, or every PR waits forever.
+- **`main` is behind `dev` after every release**: each `dev` → `main` merge leaves a merge commit
+  only on `main`. Use "Update branch" on the next `dev` → `main` pull request (or merge
+  `origin/main` into `dev` and push) before it can merge.
+- **Changes reach `dev` directly or through a branch.** A branch and a pull request into `dev`
+  are optional, for work worth reviewing on its own. A feature is still built on
+  `spec/NNNN-short-name` (the spec file's name), cut from an up-to-date `dev`, with its spec, code
+  and tests; other branches are `fix/…`, `docs/…`, `chore/…` and `release/X.Y.Z`. Dependabot
+  opens its own pull requests. Delete a branch once it's merged.
+- Never commit, merge or push to `dev` or `main` unless Ruan asks; `dev` reaches `main` only
+  through a pull request. Never merge any pull request (into `dev` or `main`) or turn on
+  auto-merge unless Ruan asks. Before pushing to `dev`, run `make test` and `make check`: nothing
+  else stops a broken push.
 - Never build the production image on the Mac. CI lints it; Publish image builds it.
 - The NAS is managed through the UGOS Docker app, so its Compose file gets pasted in by hand. Any
   change that needs new Compose contents must say so, because a push alone won't apply it. When
@@ -98,6 +104,9 @@ this.
 - Hatchet tasks live in `apps/<app>/tasks.py` under `TASKS = [...]`. They run outside Django's
   request cycle, so call `close_old_connections()` around ORM work.
 - Encrypt stored credentials with `apps/notifications/crypto.py` and never return them from the API.
+- Errors shown to people subclass `apps.core.errors.UserFacingError` (as `DeliveryError` and
+  `ReadError` do), and responses carry its `.message`, never `str(exc)`: CodeQL flags exception
+  text reaching a response, and `main` won't merge with an unresolved finding.
 - Two-factor sign-in is django-foundation's `foundation.mfa`, under `/api/auth/mfa/`. It belongs to
   the account, so `apps/accounts/urls.py` swaps its default `InRealm` for `IsAuthenticated`.
   `MFA_ENCRYPTION_KEY` encrypts its secrets; losing or changing it breaks everyone's app codes.
@@ -112,6 +121,8 @@ this.
 - Table rows stay one consistent height. Give the main text column `flexCell` from
   `components/page.tsx`, and keep each line to a single ellipsized line.
 - Colours must work in both light and dark mode.
+- Vite+ is upgraded by hand, not by Dependabot (README, "Releases and CI"): `vite-plus` pins an
+  exact `vite-plus-core`, and the catalog's `vite` alias in `pnpm-workspace.yaml` must match it.
 
 ## Spec-driven workflow
 

@@ -23,6 +23,8 @@ from decimal import ROUND_HALF_UP, Decimal
 from pypdf import PdfReader
 from pypdf.errors import PdfReadError
 
+from apps.core.errors import UserFacingError
+
 from .allocation import OWNER, SPLIT, UNIT, allocation_for
 
 ZERO = Decimal("0.00")
@@ -62,7 +64,7 @@ TAX_INVOICE = "George tax invoice"
 DETAILED_STATEMENT = "George detailed statement"
 
 
-class ReadError(Exception):
+class ReadError(UserFacingError):
     """The file can't be read as a bill. The message is for the person uploading it."""
 
 

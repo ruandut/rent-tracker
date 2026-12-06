@@ -35,7 +35,7 @@ class SummaryScheduleViewSet(RealmScopedViewSet):
         try:
             send_summary(self.get_object())
         except DeliveryError as exc:
-            return Response({"sent": False, "error": str(exc)})
+            return Response({"sent": False, "error": exc.message})
         return Response({"sent": True, "error": ""})
 
 
