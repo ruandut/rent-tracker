@@ -46,7 +46,7 @@ def send_due_summaries() -> dict[str, int]:
         try:
             send_summary(schedule)
         except DeliveryError as exc:
-            schedule.last_error = str(exc)
+            schedule.last_error = exc.message
             failed += 1
         else:
             schedule.last_sent_at = timezone.now()

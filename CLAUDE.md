@@ -104,6 +104,9 @@ this.
 - Hatchet tasks live in `apps/<app>/tasks.py` under `TASKS = [...]`. They run outside Django's
   request cycle, so call `close_old_connections()` around ORM work.
 - Encrypt stored credentials with `apps/notifications/crypto.py` and never return them from the API.
+- Errors shown to people subclass `apps.core.errors.UserFacingError` (as `DeliveryError` and
+  `ReadError` do), and responses carry its `.message`, never `str(exc)`: CodeQL flags exception
+  text reaching a response, and `main` won't merge with an unresolved finding.
 - Two-factor sign-in is django-foundation's `foundation.mfa`, under `/api/auth/mfa/`. It belongs to
   the account, so `apps/accounts/urls.py` swaps its default `InRealm` for `IsAuthenticated`.
   `MFA_ENCRYPTION_KEY` encrypts its secrets; losing or changing it breaks everyone's app codes.

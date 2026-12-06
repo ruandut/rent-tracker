@@ -61,7 +61,7 @@ def email_invoice(invoice: Invoice, to: str = "") -> str:
             reply_to=[template.email] if template.email else [],
         )
     except DeliveryError as exc:
-        invoice.email_error = str(exc)
+        invoice.email_error = exc.message
         invoice.save(update_fields=["email_error", "updated_at"])
         raise
     invoice.emailed_at = timezone.now()

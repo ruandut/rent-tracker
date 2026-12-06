@@ -121,7 +121,7 @@ class InvoiceViewSet(RealmScopedViewSet):
         try:
             email_invoice(invoice, to)
         except DeliveryError as exc:
-            raise ValidationError({"detail": str(exc)}) from exc
+            raise ValidationError({"detail": exc.message}) from exc
         return Response(InvoiceSerializer(invoice, context=self.get_serializer_context()).data)
 
     @action(detail=True, methods=["post"])
