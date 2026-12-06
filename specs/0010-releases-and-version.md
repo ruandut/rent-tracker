@@ -17,7 +17,7 @@ which build was running, or to go back to an earlier one.
 - Out (later specs): showing an "Updatable" badge in UGOS (unproven).
 
 ## Design notes
-- CLAUDE.md ("Git, CI, releases and deployment") and the README ("Releases and CI", "Updating",
+- CLAUDE.md ("CI/CD") and the README ("CI/CD", "Updating",
   "Rolling back") hold the full flow. In short: Publish image runs after CI passes on `main`,
   pushes `main` and `sha-<commit>`, and when `v<version>` isn't a tag yet it also pushes
   `X.Y.Z`, `X.Y`, `X` and `latest`, tags the commit and publishes a GitHub Release.
