@@ -96,6 +96,7 @@ class Invoice(TenantModel):
     class Kind(models.TextChoices):
         BILL = "bill", "Municipal"
         RENT = "rent", "Rent"
+        CUSTOM = "custom", "Other"
 
     kind = models.CharField(max_length=10, choices=Kind.choices, default=Kind.BILL)
     # Set on bill invoices, empty on rent ones (which may carry bills' lines; see CombinedShare).
@@ -105,10 +106,21 @@ class Invoice(TenantModel):
     rent_schedule = models.ForeignKey(
         RentSchedule, on_delete=models.SET_NULL, null=True, blank=True, related_name="invoices"
     )
-    # Empty = the owner's invoice.
+    # Empty = the owner's invoice, or a hand-made one for someone who isn't a unit (party_*).
     rental_unit = models.ForeignKey(
         RentalUnit, on_delete=models.PROTECT, null=True, blank=True, related_name="invoices"
     )
+    # Hand-made invoices (0017): the template chosen for it, and who it's for when not a unit.
+    template = models.ForeignKey(
+        "InvoiceTemplate",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="invoices",
+    )
+    party_name = models.CharField(max_length=150, blank=True)
+    party_email = models.EmailField(blank=True)
+    party_address = models.TextField(blank=True)
     # The bill's month, then a sequence: 2026-11-01.
     number = models.CharField(max_length=20)
     period = models.DateField(db_index=True)
@@ -139,8 +151,17 @@ class Invoice(TenantModel):
                 condition=(
                     models.Q(kind="bill", bill__isnull=False)
                     | models.Q(kind="rent", bill__isnull=True, rental_unit__isnull=False)
+                    | models.Q(kind="custom", bill__isnull=True, rent_schedule__isnull=True)
                 ),
                 name="invoice_kind_matches_bill",
+            ),
+            models.CheckConstraint(
+                condition=(
+                    ~models.Q(kind="custom")
+                    | models.Q(rental_unit__isnull=False)
+                    | ~models.Q(party_name="")
+                ),
+                name="custom_invoice_has_party",
             ),
             models.UniqueConstraint(
                 fields=["rental_unit", "period"],
@@ -169,7 +190,24 @@ class Invoice(TenantModel):
 
     @property
     def party(self) -> str:
-        return self.rental_unit.name if self.rental_unit else "Owner"
+        if self.rental_unit:
+            return self.rental_unit.name
+        return self.party_name or "Owner"
+
+    @property
+    def is_custom(self) -> bool:
+        return self.kind == self.Kind.CUSTOM
+
+    @property
+    def is_owners(self) -> bool:
+        return self.rental_unit_id is None and not self.is_custom
+
+    @property
+    def recipient_email(self) -> str:
+        """Where Email sends it unless told otherwise."""
+        if self.rental_unit:
+            return self.rental_unit.tenant_email
+        return self.party_email
 
     @property
     def is_rent(self) -> bool:
@@ -178,6 +216,11 @@ class Invoice(TenantModel):
     @property
     def subject(self) -> str:
         """What it's for: "December 2026 rent", "November 2026 municipal bill"."""
+        if self.is_custom:
+            items = " and ".join(line["description"] for line in self.lines[:2])
+            if len(self.lines) > 2 or len(items) > 60:
+                return f"{self.period:%B %Y} charges"
+            return items or f"{self.period:%B %Y} charges"
         if not self.is_rent:
             return f"{self.period:%B %Y} municipal bill"
         if any(line.get("bill") for line in self.lines):
@@ -263,7 +306,9 @@ class InvoiceTemplate(TenantModel):
 
     @classmethod
     def for_invoice(cls, invoice: Invoice) -> InvoiceTemplate:
-        """The unit's template, else the realm's default."""
+        """The template chosen for it, else the unit's, else the realm's default."""
+        if invoice.template_id:
+            return invoice.template
         if invoice.rental_unit_id:
             mine = cls.objects.filter(
                 realm_id=invoice.realm_id, rental_units=invoice.rental_unit_id

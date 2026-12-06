@@ -401,3 +401,75 @@ def test_a_unit_has_one_rent_schedule(api, unit, today):
     res = api.post(SCHEDULES, body, format="json")
     assert res.status_code == 400
     assert RentSchedule.objects.count() == 1
+
+
+def invoice_month(api, schedule_id, period):
+    return api.post(f"{SCHEDULES}{schedule_id}/invoice-month/", {"period": period}, format="json")
+
+
+def test_at_0016_24_invoice_a_past_month_and_mark_it_paid(api, unit, today):
+    today(date(2026, 12, 6))
+    rent = schedule(api, unit, starts_on="2026-09-01")
+    assert rent_invoices(unit) == []
+    assert rent["past_months"] == ["2026-11-01", "2026-10-01", "2026-09-01"]
+
+    res = invoice_month(api, rent["id"], "2026-09-01")
+    assert res.status_code == 201, res.json()
+    [invoice] = rent_invoices(unit)
+    assert invoice.number == "2026-09-01"
+    assert invoice.issued_on == date(2026, 9, 25)
+    assert invoice.due_on == date(2026, 10, 2)
+    assert invoice.total == Decimal("8000.00")
+    assert [line["description"] for line in invoice.lines] == ["Rent, September 2026"]
+
+    paid = api.post(f"{URL}{invoice.id}/pay/", {"paid_on": "2026-09-28"}, format="json")
+    assert paid.status_code == 200, paid.json()
+    invoice.refresh_from_db()
+    assert invoice.paid_on == date(2026, 9, 28)
+    again = api.get(f"{SCHEDULES}{rent['id']}/").json()
+    assert again["past_months"] == ["2026-11-01", "2026-10-01"]
+    assert again["next_issue_on"] == "2026-12-25"
+
+
+def test_at_0016_25_only_uninvoiced_earlier_months_the_rent_covers(api, unit, today):
+    today(date(2026, 12, 6))
+    rent = schedule(api, unit, starts_on="2026-09-15", ends_on="2026-10-31")
+    assert rent["past_months"] == ["2026-10-01", "2026-09-01"]
+    assert invoice_month(api, rent["id"], "2026-09-01").status_code == 201
+
+    not_yet = "Only earlier months can be invoiced by hand. This month's is made on its day."
+    outside = "Unit 24's rent runs from September 2026 to October 2026."
+    refused = {
+        "2026-09-01": "Unit 24 already has a rent invoice for September 2026.",
+        "2026-12-01": not_yet,
+        "2027-01-01": not_yet,
+        "2026-08-01": outside,
+        "2026-11-01": outside,
+    }
+    for period, message in refused.items():
+        res = invoice_month(api, rent["id"], period)
+        assert res.status_code == 400, period
+        assert res.json() == {"period": [message]}
+    assert [i.period for i in rent_invoices(unit)] == [date(2026, 9, 1)]
+
+
+def test_at_0016_26_a_past_month_has_the_rent_alone_and_is_not_emailed(
+    api, units, today, mail_set_up
+):
+    unit = units[0]
+    today(date(2026, 12, 6))
+    rent = schedule(
+        api, unit, starts_on="2026-10-01", combine_municipal=True, email_automatically=True
+    )
+    save_bill(api, units)
+    assert invoice_month(api, rent["id"], "2026-10-01").status_code == 201
+    [october] = rent_invoices(unit)
+    assert [line["charge_type"] for line in october.lines] == ["rent"]
+    assert october.emailed_at is None and mail.outbox == []
+    assert CombinedShare.objects.get(rental_unit=unit).invoice is None
+
+    run_worker(today, date(2026, 12, 25))
+    _, december = rent_invoices(unit)
+    assert december.period == date(2026, 12, 1)
+    assert CombinedShare.objects.get(rental_unit=unit).invoice == december
+    assert [m.subject for m in mail.outbox] == [f"Invoice {december.number} from Rent Tracker"]

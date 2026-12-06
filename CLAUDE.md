@@ -5,56 +5,75 @@ The [README](README.md) covers the stack, setup, commands and deployment; read i
 feature's spec, with its acceptance tests, is in [`specs/`](specs/README.md). These are the
 rules that aren't obvious from the code.
 
-## Git, CI, releases and deployment
+## CI/CD
 
-The flow, trunk-based: a short-lived branch → pull request into `main` → CI on the PR → merge →
-CI on `main` → the image is published → if `backend/pyproject.toml`'s version is new, that's a
-release, and the NAS can update to it. `main` is the only long-lived branch and is always green.
-The README's "Releases and CI", "Updating" and "Rolling back" sections are the user-facing
-version of this.
+We use **trunk-based development**: `main` is the only long-lived branch, every change reaches it
+through a short-lived branch and a pull request, and `main` is always green and always
+releasable. Releasing is a separate, deliberate step: a version bump. The README's "CI/CD",
+"Updating" and "Rolling back" sections are the user-facing version of this.
 
-- **CI** (`.github/workflows/ci.yml`) runs on every pull request and on every push to `main`. Its
-  jobs run side by side: `lint` (ruff check and format, installing only the `lint` dependency
-  group; the frontend's `vp build` and `vp check`; `docker buildx build --check .`) and `test`
-  (pytest against a Postgres 18 service, with throwaway secrets). A newer push to the same ref
-  cancels the older run.
+### The flow
+
+1. Cut a branch from an up-to-date `main`: `spec/NNNN-short-name` for a feature (the spec file's
+   name, with its spec, code and tests), else `fix/…`, `docs/…`, `chore/…`; `release/X.Y.Z` for a
+   release. Keep it small and short-lived: hours or days, not weeks.
+2. Run `make test` and `make check`, then push and open a pull request into `main`. Fill in the
+   template's Release, Compose and Tested lines.
+3. **CI** runs on the pull request. It must pass, and the branch must be up to date with `main`
+   ("Update branch" when it isn't).
+4. Merge (merge commits only). GitHub deletes the branch; delete your local copy.
+5. **CI** runs again on `main`. When it passes, **Publish image** builds that commit and pushes it
+   as `main` and `sha-<commit>`. Nothing is deployed: servers run `latest`.
+6. **Release** when Ruan asks: a `release/X.Y.Z` pull request that bumps `version` in
+   `backend/pyproject.toml` (and `uv lock`). Once it merges, Publish image sees a version with no
+   `v<version>` tag, so it also pushes `X.Y.Z`, `X.Y`, `X` and `latest`, tags the commit and
+   publishes a GitHub Release with notes from the merged pull requests. Servers update to it.
+
+### Workflows and automation
+
+| What | Where | Runs on | Does |
+|---|---|---|---|
+| CI | `.github/workflows/ci.yml` | every pull request; pushes to `main` | `lint`: ruff check and format (only the `lint` dependency group), the frontend's `vp build` and `vp check`, `docker buildx build --check .`. `test`: pytest against a Postgres 18 service with throwaway secrets. A newer push to the same ref cancels the older run. |
+| Publish image | `.github/workflows/publish-image.yml` | CI passing on a push to `main`; "Run workflow" on `main` | Builds the image once, pushes `main` and `sha-<commit>`, and releases when the version is new. Pre-releases (`a`/`b`/`rc`/`.dev`) get only their own tag, never `latest`. |
+| Dependabot | `.github/dependabot.yml` | weekly; security advisories as they land | Pull requests into `main`: grouped minor and patch updates per ecosystem (uv, npm, Actions, Docker), majors on their own. Vite+ is ignored and upgraded by hand (README). |
+| CodeQL | GitHub's default setup (Settings → Code security) | pull requests into `main`; pushes to `main`; weekly | Code scanning. A finding is a review comment on the pull request, and unresolved comments block the merge. |
+
 - **Actions are pinned to commit SHAs**, with the version in a comment (`@<sha> # v4.4.0`).
-  Add new ones the same way; Dependabot (`.github/dependabot.yml`) bumps them weekly.
-- **Dependabot** opens its pull requests into `main`: weekly version updates, and security
-  updates as soon as an advisory lands. Vite+ is the exception, upgraded by hand (README).
-- **Publish image** (`.github/workflows/publish-image.yml`) runs when CI finishes on a push to
-  `main`, and only if it passed. It builds that commit once and pushes `main` and
-  `sha-<commit>`. If `v<version>` isn't a tag yet, the same run is a release: it adds `X.Y.Z`,
-  `X.Y`, `X` and `latest`, then tags the commit and publishes a GitHub Release with notes from
-  the merged PRs. Pre-releases (`a`/`b`/`rc`/`.dev`) get only their own tag, never `latest`.
-  "Run workflow" on `main` rebuilds by hand.
-- **The NAS runs `latest`**, so only releases reach it; merging to `main` without a version bump
-  deploys nothing. The app shows its version and commit at the bottom of the user menu
-  (`/api/auth/me/`'s `app`; the public healthcheck doesn't say).
-- **Releasing** is a pull request on a `release/X.Y.Z` branch that bumps `version` in
-  `backend/pyproject.toml` (and `uv lock`). Bump only when Ruan asks; never tag by hand, and
-  never move or delete a published tag or image version: rolling back pins them. Patch for
-  fixes; minor for features, migrations or new Compose contents (say which in the PR, so the
-  notes carry it); major for breaking changes.
+  Add new ones the same way; Dependabot keeps them current.
+- **Never build the production image on the Mac.** CI lints the Dockerfile; Publish image builds
+  it. So nothing builds the image before a merge: when a change touches the Dockerfile or base
+  images, check the build's steps locally in the base image (without building the image).
+
+### Rules on GitHub
+
+Rulesets live on GitHub, not in the repo (Settings → Rules), with no one able to bypass them:
+
+- **Protect main**: requires a pull request (all review threads resolved), the `lint` and `test`
+  checks, and the branch up to date; blocks force pushes and deletion. The job names `lint` and
+  `test` are its required checks: rename or add a required job only together with it, or every
+  pull request waits forever.
+- **Protect release tags**: `v*` tags can't be moved or deleted.
+
+Repository settings that go with them (Settings → General → Pull Requests): merge commits only
+(no squash or rebase), **Always suggest updating pull request branches** on (the "Update branch"
+button), **Automatically delete head branches** on, and auto-merge off. Set all of these, and
+both rulesets, in every repository that follows this flow: nothing in the repo enforces them.
+
+### Working rules
+
+- Never merge a pull request or turn on auto-merge unless Ruan asks. Never push to `main`.
+- Bump the version only when Ruan asks; never tag by hand, and never move or delete a published
+  tag or image version: rolling back pins them. Patch for fixes; minor for features, migrations
+  or new Compose contents (say which in the PR, so the notes carry it); major for breaking
+  changes.
+- **The NAS runs `latest`**, so only releases reach it. The app shows its version and commit at
+  the bottom of the user menu (`/api/auth/me/`'s `app`; the public healthcheck doesn't say).
 - **Rolling back** is pinning the Compose file's image to an earlier version (`:0.1.0`) and
   redeploying, then going back to `latest` once a fix is released. Across a migration that isn't
   safe, and the admin only restores backups made since the last migration, so fix forward with a
   patch release instead.
-- **Rulesets on GitHub** (not in the repo; Settings → Rules), with no one able to bypass them:
-  "Protect main" requires a pull request, the `lint` and `test` checks and the branch up to date,
-  and blocks force pushes and deletion. "Protect release tags" stops `v*` tags being moved or
-  deleted. The job names `lint` and `test` are "Protect main"'s checks: rename or add a required
-  job only together with it, or every PR waits forever. A pull request that falls behind `main`
-  needs "Update branch" (or a merge of `origin/main`) before it can merge.
-- **Every change goes through a branch and a pull request into `main`**; GitHub refuses direct
-  pushes. Cut the branch from an up-to-date `main` and keep it short-lived. A feature is built on
-  `spec/NNNN-short-name` (the spec file's name), with its spec, code and tests; other changes use
-  `fix/…`, `docs/…`, `chore/…`, and a release `release/X.Y.Z`. Delete a branch once it's merged.
-- Never merge a pull request or turn on auto-merge unless Ruan asks. Run `make test` and
-  `make check` before pushing a branch, so its CI is a formality.
-- Never build the production image on the Mac. CI lints it; Publish image builds it.
 - The NAS is managed through the UGOS Docker app, so its Compose file gets pasted in by hand. Any
-  change that needs new Compose contents must say so, because a push alone won't apply it. When
+  change that needs new Compose contents must say so, because a merge alone won't apply it. When
   a release needs the new contents (a new required setting), paste them before updating.
 
 ## Secrets
@@ -115,7 +134,7 @@ version of this.
 - Table rows stay one consistent height. Give the main text column `flexCell` from
   `components/page.tsx`, and keep each line to a single ellipsized line.
 - Colours must work in both light and dark mode.
-- Vite+ is upgraded by hand, not by Dependabot (README, "Releases and CI"): `vite-plus` pins an
+- Vite+ is upgraded by hand, not by Dependabot (README, "Upgrading Vite+"): `vite-plus` pins an
   exact `vite-plus-core`, and the catalog's `vite` alias in `pnpm-workspace.yaml` must match it.
 
 ## Spec-driven workflow

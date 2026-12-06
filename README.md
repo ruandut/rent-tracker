@@ -54,7 +54,7 @@ frontend.
 
 The image comes from GitHub Actions; servers pull it and never build it. In a fork, merge to
 `main` once, then set the package to public under your GitHub profile's **Packages → Package
-settings**, so servers can pull it without a login. [Releases and CI](#releases-and-ci) covers
+settings**, so servers can pull it without a login. [CI/CD](#cicd) covers
 how changes become a release.
 
 ### First deploy
@@ -99,7 +99,7 @@ in the repo. Keep a copy somewhere safe.
 
 ### Updating
 
-When a release is published (see [Releases and CI](#releases-and-ci)), update the project in the
+When a release is published (see [CI/CD](#cicd)), update the project in the
 Docker app, or run `docker compose pull` and `docker compose up -d`. The Docker app notices when
 `latest` has changed. Merges that aren't releases never change `latest`, so they never reach the
 server. Data lives in the `postgres_data` Docker volume and survives updates. The version a
@@ -198,30 +198,66 @@ The backups come from [django-foundation](https://github.com/ruandut/django-foun
 `foundation.backups`. Locally they need `pg_dump` 18 or newer: `brew install libpq` and set
 `PG_DUMP=/opt/homebrew/opt/libpq/bin/pg_dump` in `backend/.env`. They land in `backend/media/`.
 
-## Releases and CI
+## CI/CD
 
-The flow is trunk-based: every change is made on a short-lived branch (a feature on
-`spec/NNNN-name`, see [specs](specs/README.md)) → pull request into `main` → CI → merge → CI on
-`main` → the image is published → if the version is new, it's a release. `main` is the only
-long-lived branch. A GitHub ruleset enforces it: `main` takes no direct pushes, and a pull
-request needs CI to pass and the branch to be up to date (press **Update branch** when it's
-behind).
+This project uses **trunk-based development**, as most open-source projects do: `main` is the
+only long-lived branch, every change reaches it through a short-lived branch and a pull request,
+and `main` is always green. Merging doesn't deploy anything. A release is a separate, deliberate
+step, and servers only ever run releases.
 
-- **CI** (`.github/workflows/ci.yml`) runs on every pull request and every push to `main`, as
-  jobs side by side: `lint` (ruff, the frontend's `vp check`, the Dockerfile's lint) and `test`
-  (pytest against Postgres 18).
-- **Publish image** (`.github/workflows/publish-image.yml`) runs once CI passes on `main`. Every
-  merge's image is pushed as `main` and `sha-<commit>`.
-- **Releases** follow [semantic versioning](https://semver.org), and the version is the one in
-  `backend/pyproject.toml`. When a merge to `main` carries a version that has no `v<version>` tag
-  yet, Publish image also tags the image `X.Y.Z`, `X.Y`, `X` and `latest`, tags the
-  commit `vX.Y.Z`, and publishes a GitHub Release whose notes list the merged pull requests.
-  Merges that leave the version alone release nothing.
-- **Dependabot** opens pull requests into `main` (`.github/dependabot.yml`): weekly version
-  updates, and security updates as soon as an advisory lands. Vite+ is the exception, upgraded by
-  hand (below).
+### Making a change
 
-To upgrade Vite+, look up the newest version and the exact `vite-plus-core` it pins, in
+1. Branch from an up-to-date `main`: `spec/NNNN-short-name` for a feature (see
+   [specs](specs/README.md)), or `fix/…`, `docs/…`, `chore/…`. Keep it small and short-lived.
+2. Run `make test` and `make check`, push, and open a pull request into `main`. The template asks
+   what kind of release the change needs, whether servers need new Compose contents, and what
+   was tested.
+3. CI must pass, and the branch must be up to date with `main` (press **Update branch** when it
+   isn't). Code scanning comments on the pull request too, and every review thread must be
+   resolved before it can merge.
+4. Merge. GitHub deletes the branch.
+
+### The pipeline
+
+| Step | Workflow | What happens |
+|---|---|---|
+| Pull request | CI (`.github/workflows/ci.yml`) | `lint` (ruff, the frontend's build and `vp check`, the Dockerfile's lint) and `test` (pytest against Postgres 18), side by side. Both are required. |
+| Pull request | CodeQL (GitHub's default setup) | Scans the change; findings show up as review comments. |
+| Merge to `main` | CI | Runs again on `main`. |
+| CI passes on `main` | Publish image (`.github/workflows/publish-image.yml`) | Builds the image once and pushes it to GitHub's registry as `main` and `sha-<commit>`. If the version is new, also releases it (below). |
+| Weekly, and on new advisories | Dependabot (`.github/dependabot.yml`) | Opens pull requests into `main`: grouped minor and patch updates, majors on their own, security fixes as soon as they're published. |
+
+GitHub rulesets enforce it: `main` takes no direct pushes or force pushes, can't be deleted, and
+only takes a pull request whose required checks pass and whose branch is up to date; `v*`
+release tags can't be moved or deleted. Pull requests merge with a merge commit, GitHub offers
+**Update branch** when one falls behind, and merged branches are deleted. Actions are pinned to
+commit SHAs, and Dependabot keeps them current.
+
+### Releasing
+
+Releases follow [semantic versioning](https://semver.org), and the version is the one in
+`backend/pyproject.toml`. To release, bump it (and run `uv lock` in `backend/`) on a
+`release/X.Y.Z` branch, open its pull request into `main`, and merge it once CI passes. When CI
+passes on that merge, Publish image sees a version with no `v<version>` tag yet. It also tags the
+image `X.Y.Z`, `X.Y`, `X` and `latest`, tags the commit `vX.Y.Z`, and publishes a GitHub Release
+whose notes list the merged pull requests. Merges that leave the version alone release nothing.
+
+Pick the number by what changed since the last release:
+
+- **patch** (`0.4.0` → `0.4.1`): fixes only;
+- **minor** (`0.4.1` → `0.5.0`): new features, or anything that needs new Compose contents or a
+  migration. Say which in the pull request, so the release notes carry it;
+- **major** (`1.0.0` → `2.0.0`): a change that breaks what people rely on. Before 1.0, minor
+  versions stand in for these.
+
+A version such as `0.5.0rc1` is published as a pre-release, tagged only `0.5.0rc1`, for trying
+on a server by pinning it. Never move or delete a published `v*` tag or image version: rolling
+back pins them.
+
+### Upgrading Vite+
+
+Dependabot skips Vite+, because `vite-plus` pins an exact `vite-plus-core` that the catalog's
+`vite` alias has to match. To upgrade it, look up the newest version and the core it pins, in
 `frontend/`:
 
 ```bash
@@ -232,19 +268,6 @@ pnpm view vite-plus@X.Y.Z dependencies.vite
 Then, on a `chore/…` branch, set `vite-plus` to that version and the catalog's `vite` alias to the
 core it printed, both in `frontend/pnpm-workspace.yaml`. Run `pnpm install`, `pnpm exec vp build`
 and `pnpm exec vp check`. If `vite-plus` and the alias disagree, `vp` refuses to run.
-
-To release, bump `version` in `backend/pyproject.toml` (and run `uv lock` in `backend/`) on a
-`release/X.Y.Z` branch, open its pull request into `main`, and merge it once CI passes. Pick the number by what
-changed since the last release:
-
-- **patch** (`0.4.0` → `0.4.1`): fixes only;
-- **minor** (`0.4.1` → `0.5.0`): new features, or anything that needs new Compose contents or a
-  migration. Say which in the pull request, so the release notes carry it;
-- **major** (`1.0.0` → `2.0.0`): a change that breaks what people rely on. Before 1.0, minor
-  versions stand in for these.
-
-A version such as `0.5.0rc1` is published as a pre-release, tagged only `0.5.0rc1`, for trying
-on a server by pinning it. Never move or delete a published `v*` tag or image version.
 
 ## What's where
 

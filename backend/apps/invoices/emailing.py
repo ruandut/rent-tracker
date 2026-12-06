@@ -13,7 +13,8 @@ from .pdf import day, rand, render_invoice
 
 def _body(invoice: Invoice, template: InvoiceTemplate) -> str:
     unit = invoice.rental_unit
-    greeting = f"Hi {unit.tenant_name or unit.name}," if unit else "Hi,"
+    name = (unit.tenant_name or unit.name) if unit else invoice.party_name
+    greeting = f"Hi {name}," if name else "Hi,"
     lines = [greeting, "", f"Attached is invoice {invoice.number}, for {invoice.subject}.", ""]
     if invoice.is_paid:
         lines.append(f"It was paid on {day(invoice.paid_on)}. Thank you.")
@@ -33,9 +34,11 @@ def email_invoice(invoice: Invoice, to: str = "") -> str:
 
     Raises DeliveryError, after keeping the reason on the invoice, when it can't be sent.
     """
-    to = to or (invoice.rental_unit.tenant_email if invoice.rental_unit else "")
+    to = to or invoice.recipient_email
     try:
         if not to:
+            if invoice.rental_unit is None and invoice.is_custom:
+                raise DeliveryError(f"Enter an address to send {invoice.party}'s invoice to.")
             if invoice.rental_unit is None:
                 raise DeliveryError("Enter an address to send the owner's invoice to.")
             raise DeliveryError(
