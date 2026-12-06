@@ -449,6 +449,10 @@ def test_at_0016_13_another_realm_cannot_see_or_use_rent_invoices(api, realm, th
     assert api.get(f"/api/bills/{bill}/waiting-shares/").status_code == 404
     assert api.post(f"/api/bills/{bill}/waiting-shares/{unit}/invoice-now/").status_code == 404
     assert CombinedShare.objects.filter(bill=bill).exists()
+    rent = theirs["rent-schedules"].id
+    res = api.post(f"/api/rent-schedules/{rent}/invoice-month/", {"period": "2026-09-01"})
+    assert res.status_code == 404
+    assert not Invoice.objects.filter(rent_schedule=rent, period=date(2026, 9, 1)).exists()
     invoice.refresh_from_db()
     assert invoice.total == Decimal("900") and invoice.emailed_at is None
     # A rent schedule can't name their unit.

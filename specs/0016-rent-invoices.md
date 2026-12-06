@@ -1,10 +1,11 @@
 # 0016 — Monthly rent invoices, on their own or with the municipal charges, emailed to the tenant
 
-- **Status:** Done (2026-12-05)
+- **Status:** Done (2026-12-05; past months added 2026-12-06)
 - **Depends on:** 0003 (mail settings), 0013, 0014
 - **Django apps:** `invoices`, `notifications`
 - **Touches:** frontend / backend / jobs
-- **Release:** minor (migration `invoices.0003`); no new Compose contents
+- **Release:** minor (migration `invoices.0003`); no new Compose contents. Past months
+  (2026-12-06): no migration, no new Compose contents.
 
 ## Why
 Invoices exist only for municipal bills (0013). Rent is the bigger, steadier amount: Ruan wants
@@ -110,6 +111,9 @@ month it invoiced, so deleting an unpaid rent invoice doesn't make the worker is
 - `GET /api/invoices/?bill=<id>` also returns the combined invoices holding that bill's lines,
   and the bill page gets its waiting shares from `GET /api/bills/{id}/waiting-shares/`.
 - `POST /api/bills/{id}/waiting-shares/{unit}/invoice-now/` sends a waiting share out alone.
+- `POST /api/rent-schedules/{id}/invoice-month/` `{period}` makes the rent invoice for an
+  earlier month by hand; each schedule lists the months that can still be invoiced in
+  `past_months` (before this month, covered by the rent, no rent invoice yet; newest first).
 - `PATCH`/`DELETE /api/invoices/{id}/` allowed for unpaid rent invoices only; still 405 for bill
   invoices.
 - `POST /api/invoices/{id}/email/`.
@@ -121,7 +125,8 @@ month it invoiced, so deleting an unpaid rent invoice doesn't make the worker is
   month", due after N days, start/end, "Municipal charges: separate invoice / add to the rent
   invoice", "Email it to the tenant automatically" (disabled with a
   hint when the unit has no tenant email or the realm has no mail settings), and the next
-  invoice's date, e.g. "Next invoice: 25 December 2026".
+  invoice's date, e.g. "Next invoice: 25 December 2026". Once saved, the dialog has **Invoice a
+  past month**: a month picker and **Make invoice**, for months the worker never invoiced.
 - **Invoices page:** a Rent / Municipal chip on each row and a kind filter. Rent rows open an
   edit dialog instead of a bill. Every row gets **Email** beside **PDF**, with a confirm
   ("Send invoice 2026-12-04 to tenant@example.com?"), and shows "Emailed 25 Dec" or the error.
@@ -249,6 +254,24 @@ The examples use Unit 24, R8 000 a month, invoiced on the 25th, due 7 days later
 - When I delete November's bill
 - Then the invoice is back to the rent alone
 
+### AT-0016-24 — Invoice a past month and mark it paid
+- Given Unit 24's rent from 1 September, set up on 6 December
+- When I invoice September from the rent dialog
+- Then September's invoice is made: number 2026-09-01, issued 25 September, due 2 October,
+  R8 000 of rent
+- And I can mark it paid on 28 September, and only October and November are still offered
+
+### AT-0016-25 — Only earlier months the rent covers, once each
+- Given Unit 24's rent from 15 September until 31 October, and September invoiced
+- When I try to invoice September again, December, January, August or November
+- Then each is refused with the reason, and September's is still the only rent invoice
+
+### AT-0016-26 — A past month has the rent alone and isn't emailed
+- Given Unit 24 combines municipal charges, emails automatically, and has a share waiting
+- When I invoice October by hand
+- Then October's invoice has only the rent and isn't emailed, and the share still waits for
+  December's invoice, which the worker makes and emails on the 25th as usual
+
 ## Decisions
 Ruan answered on 2026-12-05:
 - Automatic email is a per-unit switch, off by default, so the first invoice can be checked.
@@ -259,6 +282,11 @@ Ruan answered on 2026-12-05:
 - A schedule set up after this month's day has passed makes this month's invoice straight away.
 - Every invoice email is BCC'd to the realm's from address, as a record.
 - Deleting a schedule keeps its invoices.
+
+On 2026-12-06 Ruan needed the last three months invoiced and marked paid, which the worker
+never back-fills. Agreed: earlier months can be invoiced by hand from the rent dialog, one at a
+time, dated on that month's invoice day, with the rent alone and without emailing; marking them
+paid is the usual Mark paid.
 
 ## Implementation notes
 
@@ -302,3 +330,18 @@ first draft described but had no scenario for.
   only run for real after a publish.
 - **Walkthrough:** the Invoices slide (0015) now shows rent invoices, with new screenshots and
   caption.
+
+### Past months (2026-12-06)
+- **Code:** `apps/invoices/rent.py` (`past_months`, `invoice_past_month`; the worker and the
+  hand-made invoice share `_create`), the `invoice-month` action on `RentScheduleViewSet`, and
+  `past_months` on `RentScheduleSerializer`. Frontend: `PastMonth` in
+  `src/components/rent-dialog.tsx`.
+- **Why rent alone:** waiting municipal shares belong on the next scheduled invoice, so an old
+  month's invoice doesn't pull in bills from later months.
+- **Tests:** `test_at_0016_24` to `_26`; `test_at_0016_13_…` also checks another realm's rent
+  can't be invoiced for a past month.
+- **Checked by hand** in the browser, against the branch's copy of the dev database: the
+  Studio's rent from September offered Sep–Nov; Make invoice made 2026-09-01 and the picker
+  then offered Nov and Oct; it was marked paid on the Invoices page; the dialog fits a 375 px
+  wide screen with no sideways scrolling.
+- **Not tested:** nothing new beyond the above; there's no worker or email change.
