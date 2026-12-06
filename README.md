@@ -200,13 +200,17 @@ The backups come from [django-foundation](https://github.com/ruandut/django-foun
 
 ## Releases and CI
 
-The flow: every change is made on its own branch (a feature on `spec/NNNN-name`, see
-[specs](specs/README.md)) → pull request into `dev` → CI → merge → pull request from `dev` to
-`main` → CI → merge → CI on `main` → the image is published → if the version is new, it's a
-release. GitHub rulesets enforce it: `dev` and `main` take no direct pushes, every pull request
-needs CI to pass, and only `dev` can go into `main`.
+The flow: changes land on `dev`, pushed directly or merged from a branch (a feature on
+`spec/NNNN-name`, see [specs](specs/README.md)) → CI on `dev` → pull request from `dev` to `main`
+→ CI → merge → CI on `main` → the image is published → if the version is new, it's a release.
+GitHub rulesets enforce the `main` side: it takes no direct pushes, its pull requests need CI to
+pass and the branch to be up to date, and only `dev` can go into it. `dev` only refuses force
+pushes and deletion.
 
-- **CI** (`.github/workflows/ci.yml`) runs on every pull request and every push to `main`, as
+Each merge into `main` leaves a merge commit that `dev` doesn't have, so the next `dev` → `main`
+pull request starts out behind: press **Update branch** on it before merging.
+
+- **CI** (`.github/workflows/ci.yml`) runs on every pull request and every push to `main` or `dev`, as
   jobs side by side: `source` (only `dev` goes into `main`), `lint` (ruff, the frontend's
   `vp check`, the Dockerfile's lint) and `test` (pytest against Postgres 18).
 - **Publish image** (`.github/workflows/publish-image.yml`) runs once CI passes on `main`. Every
@@ -231,9 +235,9 @@ Then, on a `chore/…` branch, set `vite-plus` to that version and the catalog's
 core it printed, both in `frontend/pnpm-workspace.yaml`. Run `pnpm install`, `pnpm exec vp build`
 and `pnpm exec vp check`. If `vite-plus` and the alias disagree, `vp` refuses to run.
 
-To release, bump `version` in `backend/pyproject.toml` on a `release/X.Y.Z` branch (and run
-`uv lock` in `backend/`), merge it into `dev` through a pull request, then open the pull request
-from `dev` to `main` and merge it once CI passes. Pick the number by what
+To release, bump `version` in `backend/pyproject.toml` (and run `uv lock` in `backend/`) on
+`dev`, directly or through a `release/X.Y.Z` branch, then open the pull request from `dev` to
+`main` and merge it once CI passes. Pick the number by what
 changed since the last release:
 
 - **patch** (`0.4.0` → `0.4.1`): fixes only;

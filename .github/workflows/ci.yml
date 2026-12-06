@@ -2,12 +2,12 @@ name: CI
 
 # Jobs, run side by side: `lint` (ruff, the frontend's lint, formatting and types, and the
 # Dockerfile's lint), `test` (pytest against Postgres 18) and, on pull requests, `source` (only
-# `dev` may go into `main`). Their names are the checks the "Protect main" and "Protect dev"
-# rulesets require, so rename them only together with those.
+# `dev` may go into `main`). Their names are the checks the "Protect main" ruleset requires, so
+# rename them only together with it. Pushes to `dev` run it too, since `dev` takes direct pushes.
 
 on:
   push:
-    branches: [main]
+    branches: [main, dev]
   pull_request:
 
 permissions:
