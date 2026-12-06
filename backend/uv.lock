@@ -662,7 +662,7 @@ wheels = [
 
 [[package]]
 name = "hatchet-sdk"
-version = "1.46.0"
+version = "2.0.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "aiohttp" },
@@ -677,9 +677,9 @@ dependencies = [
     { name = "typing-inspection" },
     { name = "urllib3" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/d6/c7/d9635194ac3ccb5fbd2879aa9230afae866be648281ddd38dfb8c9ab13ab/hatchet_sdk-1.46.0.tar.gz", hash = "sha256:ab49e3c5f6fcc6032ce25bad022a850b3a702c46be7c200fbe7715cc8ef5ecfd", size = 5400, upload-time = "2026-11-13T18:50:32.091Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/eb/eb/961e36d5052e215024e0c6e4a797048e0d5de6e403dbd30451c1d3f7ae3e/hatchet_sdk-2.0.1.tar.gz", hash = "sha256:7c64678fff453964c5cc8034b566866c54392eb4d42b46fb4ca6f6955102795a", size = 6077, upload-time = "2026-12-01T22:15:19.46Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/0a/72/099213eeedb6137315d7142cc0513750349c55e9eda7345b4497fed008cf/hatchet_sdk-1.46.0-py3-none-any.whl", hash = "sha256:d4788d6e4795c5a4a3173165e5a2ec54d7d2523846f502883f4cb1b6022e5983", size = 728450, upload-time = "2026-11-13T18:50:33.922Z" },
+    { url = "https://files.pythonhosted.org/packages/1c/2d/809ed313f23f1db72e615ddad494ad83ab32c6bccd7620b97c256330d815/hatchet_sdk-2.0.1-py3-none-any.whl", hash = "sha256:a32cebf0f6e9f24548d34e4ce3b574b70ec4e2569e1d4b35b06114b364241a57", size = 734378, upload-time = "2026-12-01T22:15:21.254Z" },
 ]
 
 [[package]]
