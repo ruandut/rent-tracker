@@ -4,7 +4,7 @@ from datetime import timedelta
 
 from django.db import close_old_connections
 from foundation.jobs.hatchet import get_hatchet
-from hatchet_sdk import Context, EmptyModel
+from hatchet_sdk import Context
 
 hatchet = get_hatchet()
 
@@ -12,7 +12,7 @@ hatchet = get_hatchet()
 @hatchet.task(
     name="send-due-summaries", on_crons=["* * * * *"], execution_timeout=timedelta(minutes=5)
 )
-def send_due_summaries_task(input: EmptyModel, ctx: Context) -> dict:
+def send_due_summaries_task(input: None, ctx: Context) -> dict:
     from .services import send_due_summaries
 
     # Tasks run on worker threads, outside Django's request cycle that normally does this.
