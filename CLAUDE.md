@@ -21,7 +21,7 @@ releasable. Releasing is a separate, deliberate step: a version bump. The README
    template's Release, Compose and Tested lines.
 3. **CI** runs on the pull request. It must pass, and the branch must be up to date with `main`
    ("Update branch" when it isn't).
-4. Merge (merge commits only). Delete the branch.
+4. Merge (merge commits only). GitHub deletes the branch; delete your local copy.
 5. **CI** runs again on `main`. When it passes, **Publish image** builds that commit and pushes it
    as `main` and `sha-<commit>`. Nothing is deployed: servers run `latest`.
 6. **Release** when Ruan asks: a `release/X.Y.Z` pull request that bumps `version` in
@@ -53,6 +53,11 @@ Rulesets live on GitHub, not in the repo (Settings → Rules), with no one able 
   `test` are its required checks: rename or add a required job only together with it, or every
   pull request waits forever.
 - **Protect release tags**: `v*` tags can't be moved or deleted.
+
+Repository settings that go with them (Settings → General → Pull Requests): merge commits only
+(no squash or rebase), **Always suggest updating pull request branches** on (the "Update branch"
+button), **Automatically delete head branches** on, and auto-merge off. Set all of these, and
+both rulesets, in every repository that follows this flow: nothing in the repo enforces them.
 
 ### Working rules
 

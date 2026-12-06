@@ -215,7 +215,7 @@ step, and servers only ever run releases.
 3. CI must pass, and the branch must be up to date with `main` (press **Update branch** when it
    isn't). Code scanning comments on the pull request too, and every review thread must be
    resolved before it can merge.
-4. Merge, and delete the branch.
+4. Merge. GitHub deletes the branch.
 
 ### The pipeline
 
@@ -228,8 +228,10 @@ step, and servers only ever run releases.
 | Weekly, and on new advisories | Dependabot (`.github/dependabot.yml`) | Opens pull requests into `main`: grouped minor and patch updates, majors on their own, security fixes as soon as they're published. |
 
 GitHub rulesets enforce it: `main` takes no direct pushes or force pushes, can't be deleted, and
-only takes a pull request whose required checks pass; `v*` release tags can't be moved or
-deleted. Actions are pinned to commit SHAs, and Dependabot keeps them current.
+only takes a pull request whose required checks pass and whose branch is up to date; `v*`
+release tags can't be moved or deleted. Pull requests merge with a merge commit, GitHub offers
+**Update branch** when one falls behind, and merged branches are deleted. Actions are pinned to
+commit SHAs, and Dependabot keeps them current.
 
 ### Releasing
 
