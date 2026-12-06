@@ -21,11 +21,12 @@ from apps.realms.access import RealmScopedViewSet
 from .emailing import email_invoice
 from .models import Invoice, InvoiceTemplate, RentSchedule
 from .pdf import render_invoice
-from .rent import invoice_separately, make_rent_invoice, stop_combining
+from .rent import invoice_past_month, invoice_separately, make_rent_invoice, stop_combining
 from .serializers import (
     CustomInvoiceSerializer,
     InvoiceSerializer,
     InvoiceTemplateSerializer,
+    PastMonthSerializer,
     PaySerializer,
     RentInvoiceSerializer,
     RentScheduleSerializer,
@@ -227,6 +228,15 @@ class RentScheduleViewSet(RealmScopedViewSet):
         if was_combining and not schedule.combine_municipal:
             stop_combining(schedule)
         make_rent_invoice(schedule.id)
+
+    @action(detail=True, methods=["post"], url_path="invoice-month")
+    def invoice_month(self, request, pk=None):
+        """Makes the rent invoice for an earlier month, `{period}`, by hand."""
+        schedule = self.get_object()
+        month = PastMonthSerializer(data=request.data)
+        month.is_valid(raise_exception=True)
+        invoice = invoice_past_month(schedule, month.validated_data["period"])
+        return Response(InvoiceSerializer(invoice).data, status=status.HTTP_201_CREATED)
 
 
 class InvoiceTemplateViewSet(RealmScopedViewSet):

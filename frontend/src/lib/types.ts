@@ -292,6 +292,8 @@ export type RentSchedule = {
   is_enabled: boolean;
   last_period: string | null;
   next_issue_on: string | null;
+  /** Earlier months the rent covers with no rent invoice yet, newest first. */
+  past_months: string[];
 };
 
 /** A unit's share of a bill waiting for the unit's next rent invoice. */

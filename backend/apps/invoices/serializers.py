@@ -1,4 +1,4 @@
-from datetime import timedelta
+from datetime import date, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 
 from django.db import transaction
@@ -9,7 +9,7 @@ from apps.ledger.models import Transaction
 from apps.realms.access import RealmScopedSerializer
 
 from .models import ZERO, Invoice, InvoiceTemplate, RentSchedule
-from .rent import rent_line
+from .rent import past_months, rent_line
 from .services import next_number, update_rent_invoice
 
 
@@ -294,6 +294,7 @@ class RentScheduleSerializer(RealmScopedSerializer):
     realm_unique = {("rental_unit",): "This unit already has a rent schedule."}
     rental_unit_name = serializers.CharField(source="rental_unit.name", read_only=True)
     next_issue_on = serializers.SerializerMethodField()
+    past_months = serializers.SerializerMethodField()
 
     class Meta:
         model = RentSchedule
@@ -312,6 +313,7 @@ class RentScheduleSerializer(RealmScopedSerializer):
             "is_enabled",
             "last_period",
             "next_issue_on",
+            "past_months",
         ]
         read_only_fields = ["last_period"]
         # realm_unique replaces the one-to-one's own check, which looks across realms.
@@ -320,12 +322,20 @@ class RentScheduleSerializer(RealmScopedSerializer):
     def get_next_issue_on(self, schedule):
         return schedule.next_issue_date(timezone.localdate())
 
+    def get_past_months(self, schedule) -> list[date]:
+        """Earlier months with no rent invoice yet, which can be invoiced by hand."""
+        return past_months(schedule)
+
     def validate(self, attrs):
         starts = attrs.get("starts_on", getattr(self.instance, "starts_on", None))
         ends = attrs.get("ends_on", getattr(self.instance, "ends_on", None))
         if starts and ends and ends < starts:
             raise serializers.ValidationError({"ends_on": "Must be on or after the start."})
         return attrs
+
+
+class PastMonthSerializer(serializers.Serializer):
+    period = serializers.DateField()
 
 
 class InvoiceTemplateSerializer(RealmScopedSerializer):
