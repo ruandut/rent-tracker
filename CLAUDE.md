@@ -104,6 +104,8 @@ both rulesets, in every repository that follows this flow: nothing in the repo e
 - The captcha, rate limits, security headers, Postgres cache and Hatchet worker come from the
   shared `django-foundation` package (`../django-foundation`), switched on in `config/settings.py`.
   Change that code in the package, so every app built on it gets the fix.
+- When moving django-foundation to a new tag, read the Upgrade steps of every version after the
+  current one in its README's Release notes, oldest first, do them, then run `manage.py check`.
 - Everything is multi-tenant. New domain models subclass `TenantModel` (`apps/realms/models.py`);
   viewsets extend `RealmScopedViewSet` and serializers `RealmScopedSerializer`
   (`apps/realms/access.py`). Names unique per realm go in `realm_unique`, never `unique=True`.

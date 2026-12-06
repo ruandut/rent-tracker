@@ -152,11 +152,12 @@ CSRF_TRUSTED_ORIGINS = env.list("CSRF_TRUSTED_ORIGINS", default=[])
 # --- Captcha, cache and security headers ----------------------------------
 # From django-foundation (foundation/settings.py): the Postgres cache table that holds rate-limit
 # counters and used challenges (there's no Redis), the ALTCHA captcha on login, register and the
-# admin's login, the Content Security Policy and other headers, and HTTPS=true's secure cookies
-# and HSTS. Without ALTCHA_HMAC_KEY the captcha's key is derived from DJANGO_SECRET_KEY.
+# admin's login, the Content Security Policy and other headers, and https-only cookies and HSTS
+# unless DEBUG is on (HTTPS=false turns them off, as on a LAN-only install). Without
+# ALTCHA_HMAC_KEY the captcha's key is derived from DJANGO_SECRET_KEY.
 # The SPA's widget must wait a little longer than CAPTCHA_MIN_SECONDS (3 s): CAPTCHA_MIN_MS in
 # frontend/src/components/altcha.tsx.
-globals().update(foundation.security(env, secret_key=SECRET_KEY))
+globals().update(foundation.security(env, debug=DEBUG, secret_key=SECRET_KEY))
 
 # --- Database backups ------------------------------------------------------
 # Scheduled pg_dump backups and rollbacks, in Django admin (foundation.backups). Dumps go to
