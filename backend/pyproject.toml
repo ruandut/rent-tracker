@@ -1,6 +1,6 @@
 [project]
 name = "rent-tracker-backend"
-version = "0.6.0"
+version = "0.6.1"
 description = "Rental money tracker: Django + DRF + JWT + Hatchet + Postgres"
 authors = [{ name = "Ruan" }]
 requires-python = ">=3.14"
@@ -12,7 +12,7 @@ dependencies = [
     # Shared captcha, rate limits, headers, two-factor sign-in, backups and Hatchet worker. A release tarball: no git needed
     # in the image. To work on the package alongside: uv add --editable ../../django-foundation,
     # then put this line back before committing.
-    "django-foundation[s3] @ https://github.com/ruandut/django-foundation/archive/refs/tags/v0.3.0.tar.gz",
+    "django-foundation[s3] @ https://github.com/ruandut/django-foundation/archive/refs/tags/v0.4.1.tar.gz",
     "djangorestframework>=3.18.3",
     "djangorestframework-simplejwt>=5.5.1",
     "gunicorn>=26.2.0",
