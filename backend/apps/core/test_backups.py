@@ -37,7 +37,7 @@ def test_at_0008_03_during_a_rollback_the_app_waits(api, client):
         assert res.json() == {"code": "maintenance", "detail": settings.MAINTENANCE_MESSAGE}
         assert res["Retry-After"]
         # Signing in and refreshing a token too, so nobody's session is thrown away meanwhile.
-        refresh = APIClient().post("/api/auth/token/refresh/", {"refresh": "x"}, format="json")
+        refresh = APIClient().post("/api/auth/token/refresh/", HTTP_X_REQUESTED_WITH="rent-tracker")
         assert refresh.json()["code"] == "maintenance"
         # The healthcheck says so as well; the SPA asks it when maintenance is over.
         assert APIClient().get("/api/health/").status_code == 503

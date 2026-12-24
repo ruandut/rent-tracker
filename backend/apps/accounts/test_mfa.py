@@ -60,19 +60,18 @@ def test_at_0009_01_signing_in_with_an_app_code(api, realm):
     assert body["mfa_required"] is True
     assert "access" not in body and "refresh" not in body
 
-    res = APIClient().post(
+    browser = APIClient()
+    res = browser.post(
         MFA + "login/", {"mfa_token": body["mfa_token"], "code": code(secret)}, format="json"
     )
     assert res.status_code == 200, res.content
     tokens = res.json()
 
-    # The tokens work like any others: the realm's data, and refreshing.
+    # The tokens work like any others: the realm's data, and refreshing (with the cookie).
     client = APIClient()
     client.credentials(HTTP_AUTHORIZATION=f"Bearer {tokens['access']}")
     assert client.get("/api/units/").status_code == 200
-    refreshed = APIClient().post(
-        "/api/auth/token/refresh/", {"refresh": tokens["refresh"]}, format="json"
-    )
+    refreshed = browser.post("/api/auth/token/refresh/", HTTP_X_REQUESTED_WITH="rent-tracker")
     assert refreshed.status_code == 200
 
 
@@ -87,7 +86,9 @@ def test_at_0009_02_a_recovery_code_works_once(api):
 
 
 def test_at_0009_03_without_2fa_sign_in_is_unchanged(user):
-    assert set(sign_in().json()) == {"access", "refresh"}
+    res = sign_in()
+    assert set(res.json()) == {"access"}
+    assert res.cookies["refresh_token"].value
 
 
 def test_at_0009_04_2fa_belongs_to_the_account(db, user, realm):

@@ -1,6 +1,6 @@
 # 0018 — Revocable JWTs: the blacklist, and the refresh token in an HttpOnly cookie
 
-- **Status:** Approved (2026-12-24)
+- **Status:** Done (2026-12-24)
 - **Depends on:** 0007, 0009; django-foundation's spec 0018 (revocable sign-in tokens), in the
   first release that has it. Moving from 0.4.1 also means doing the upgrade steps of 0.4.2,
   0.5.0 and 0.6.0 first, oldest first.
@@ -206,6 +206,48 @@ Ruan chose (2026-12-24):
 - **A fixed session limit (the audit's step 6)** is a later spec.
 
 ## Implementation notes
-_Filled in when Done: what was built, key files, deviations from the spec and why, what was
-checked by hand and what wasn't tested. CLAUDE.md's Frontend rule "Zustand owns tokens" changes
-to the access token in memory and the refresh token in an HttpOnly cookie._
+Built on django-foundation 0.7.0, which implements the server side (its spec 0018). Moving from
+0.4.1, the upgrade steps of 0.4.2, 0.5.0 and 0.6.0 were "none"; 0.7.0's were done.
+
+Key files:
+
+- `backend/config/settings.py`: `token_blacklist` installed; `foundation.tokens(env,
+  debug=DEBUG)` replaces this app's own `SIMPLE_JWT` (same lifetimes).
+- `backend/apps/accounts/urls.py`: `token/refresh/` → foundation's `RefreshView`, new
+  `token/logout/` → `LogoutView`.
+- `backend/apps/realms/views.py`: joining from an invitation signs in through
+  `tokens.respond()`, so it too answers `{"access"}` and sets the cookie (the spec didn't name
+  this route).
+- `frontend/src/stores/auth.ts`: the access token in a plain Zustand store; the old
+  `rent-tracker.auth` key removed on load; `isLoggedIn()` is async and refreshes once;
+  refreshes send `X-Requested-With: rent-tracker`, retry once on `token_rotated`, and run under
+  `navigator.locks` where it exists; `logout()` calls `token/logout/`.
+- `frontend/src/routes/_app.tsx`, `login.tsx`: async guards. `register.tsx`,
+  `components/app-sidebar.tsx`: the new store and sign-out.
+- Tests: `backend/apps/accounts/test_tokens.py` (AT-0018-01..11, plus joining from an
+  invitation), `backend/apps/realms/test_isolation.py` (AT-0018-12). `test_mfa.py`,
+  `test_captcha.py` and `core/test_backups.py` now refresh with the cookie.
+
+Deviations and additions:
+
+- From django-foundation: only a token blacklisted by rotation counts as reused. One revoked by
+  signing out or a password change, sent again, is a plain 401 `token_not_valid`, so an old
+  device refreshing later can't sign out the session that replaced it. A password hash Django
+  upgrades on sign-in (after a Django upgrade) ends the account's other sessions once.
+- A refresh answered 429 isn't treated as a sign-out. Refresh shares the sign-in routes'
+  strict per-IP limit (`THROTTLE_AUTH`, 10/min), which reloading the page a few times in a
+  minute reached while checking this by hand.
+- Once a refresh says the tab has no session, the login page's guard doesn't ask again, so a
+  signed-out page load makes one refresh request, not two.
+
+Checked by hand (AT-0018-13), in the in-app browser against `make api` and `make web` on
+localhost: signing in left `localStorage` with only the filters and realm and
+`document.cookie` empty; a reload made one refresh (200) and stayed signed in; signing out
+called `token/logout/` (204), and the next load went to the login page after one 401; signing
+in again in the same tab worked.
+
+Not tested: two real tabs racing (the tests send the same cookie twice; localhost counts as a
+secure context, so the browser check used the Web Locks path, not the grace window alone); a
+LAN install over plain http (`HTTPS=false`); the `web` and `worker` containers, which only run
+for real after a publish; `flush-expired-tokens` on a real Hatchet server (the test uses the
+SDK's `mock_run`).

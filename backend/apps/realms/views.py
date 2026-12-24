@@ -4,7 +4,7 @@ request's current realm, so they use IsAuthenticated instead of the default InRe
 from django.contrib.auth import get_user_model
 from django.db.models import Count
 from django.shortcuts import get_object_or_404
-from foundation.security import captcha
+from foundation.security import captcha, tokens
 from foundation.security.throttling import AuthThrottle, with_defaults
 from rest_framework import status, viewsets
 from rest_framework.decorators import action, api_view, permission_classes, throttle_classes
@@ -219,8 +219,8 @@ def register(request):
     serializer.is_valid(raise_exception=True)
     data = serializer.validated_data
     user = services.register(_pending_by_token(data["invite"]), data["username"], data["password"])
+    # Signed in as at token/: {"access"}, and the refresh token in its cookie.
     refresh = RefreshToken.for_user(user)
-    return Response(
-        {"refresh": str(refresh), "access": str(refresh.access_token)},
-        status=status.HTTP_201_CREATED,
+    return tokens.respond(
+        {"access": str(refresh.access_token)}, refresh, status=status.HTTP_201_CREATED
     )

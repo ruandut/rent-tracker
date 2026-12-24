@@ -168,11 +168,16 @@ The app's own protection, which applies either way:
   on the LAN; app codes work on both. `MFA_ENCRYPTION_KEY` encrypts the secrets: keep it, since
   without it no authenticator app works. A superuser turns off someone's 2FA, say after a lost
   phone, by deleting their rows under **MFA → Authenticators** in the Django admin.
+- **Sessions:** the access token lasts 15 minutes and lives only in the page's memory; the
+  refresh token (14 days) is an HttpOnly cookie that scripts can't read. Each refresh swaps it
+  for a new one. Signing out ends that session on the server, a new password ends every session
+  of the account, and a refresh token used twice (a stolen copy) ends them all too. The worker
+  deletes expired tokens' records daily.
 - **Headers:** a Content Security Policy that only runs this site's own scripts,
   `X-Frame-Options: DENY`, `nosniff`, a same-origin referrer policy and a Permissions-Policy that
   turns off camera, microphone, location and the like.
 
-All four come from [django-foundation](https://github.com/ruandut/django-foundation), the shared
+All five come from [django-foundation](https://github.com/ruandut/django-foundation), the shared
 package for the captcha, rate limits, two-factor sign-in, headers and the Hatchet worker;
 `config/settings.py` switches them on.
 

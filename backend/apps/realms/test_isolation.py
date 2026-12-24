@@ -447,6 +447,22 @@ def test_at_0009_05_nobody_else_sees_or_changes_my_keys(api, theirs):
     assert key.data["name"] == "Their key"
 
 
+# --- sign-in tokens: per account, across realms ----------------------------------------------
+
+
+def test_at_0018_12_refresh_and_sign_out_work_whatever_realm_my_tab_names(user, realm, theirs):
+    from apps.accounts.test_tokens import HEADER, LOGOUT, device, refresh
+
+    me, other = device(), device(username="other")
+    # A realm I'm not in, one that doesn't exist, and none: the cookie routes don't look.
+    for header in ({"HTTP_X_REALM": str(theirs["realm"].id)}, {"HTTP_X_REALM": "999999"}, {}):
+        assert refresh(me, **header).status_code == 200
+    assert me.post(LOGOUT, **HEADER, HTTP_X_REALM=str(theirs["realm"].id)).status_code == 204
+    # Signing out ended my session, not anyone else's.
+    assert refresh(me).status_code == 401
+    assert refresh(other).status_code == 200
+
+
 def test_at_0016_13_another_realm_cannot_see_or_use_rent_invoices(api, realm, theirs):
     invoice = theirs["rent-invoices"]
     listed = api.get("/api/invoices/", {"date_from": "2000-01-01", "kind": "rent"}).json()

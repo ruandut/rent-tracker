@@ -116,7 +116,7 @@ function RegisterForm({ invite }: { invite: string }) {
   const altcha = useRef<AltchaHandle>(null);
   const register = useMutation({
     mutationFn: (payload: string) =>
-      publicApi<{ access: string; refresh: string }>("/api/auth/register/", {
+      publicApi<{ access: string }>("/api/auth/register/", {
         invite,
         username: username.trim(),
         password,
@@ -124,8 +124,8 @@ function RegisterForm({ invite }: { invite: string }) {
       }),
     // Each captcha works once: solve a new one for the next attempt.
     onError: () => altcha.current?.renew(),
-    onSuccess: (tokens) => {
-      useAuth.getState().setTokens(tokens);
+    onSuccess: ({ access }) => {
+      useAuth.getState().setAccess(access);
       // The new account is focused on the invitation's realm; let /me say which it is.
       useRealm.getState().setRealmId(null);
       void navigate({ to: "/" });

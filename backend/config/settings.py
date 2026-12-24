@@ -1,7 +1,6 @@
 """Django settings. Everything environment-specific comes from backend/.env (see .env.example)."""
 
 import tomllib
-from datetime import timedelta
 from pathlib import Path
 
 import environ
@@ -34,6 +33,9 @@ INSTALLED_APPS = [
     "django.contrib.staticfiles",
     "corsheaders",
     "rest_framework",
+    # Refresh tokens are recorded and blacklisted when rotated, signed out or a password changes
+    # (foundation.tokens below).
+    "rest_framework_simplejwt.token_blacklist",
     "django_altcha",
     # Shared plumbing from django-foundation: Hatchet jobs, the captcha, rate limits, headers,
     # database backups (Django admin, superusers only) and two-factor sign-in (on allauth.mfa,
@@ -137,12 +139,6 @@ REST_FRAMEWORK = {
     **foundation.rest_framework(env, debug=DEBUG),
 }
 
-SIMPLE_JWT = {
-    "ACCESS_TOKEN_LIFETIME": timedelta(minutes=15),
-    "REFRESH_TOKEN_LIFETIME": timedelta(days=14),
-    "ROTATE_REFRESH_TOKENS": True,
-}
-
 # The Vite dev server proxies /api, so CORS only matters if you hit Django directly.
 CORS_ALLOWED_ORIGINS = env.list("CORS_ALLOWED_ORIGINS", default=["http://localhost:5174"])
 CORS_ALLOW_HEADERS = (*default_headers, "x-realm")
@@ -158,6 +154,14 @@ CSRF_TRUSTED_ORIGINS = env.list("CSRF_TRUSTED_ORIGINS", default=[])
 # The SPA's widget must wait a little longer than CAPTCHA_MIN_SECONDS (3 s): CAPTCHA_MIN_MS in
 # frontend/src/components/altcha.tsx.
 globals().update(foundation.security(env, debug=DEBUG, secret_key=SECRET_KEY))
+
+# --- Sign-in tokens ----------------------------------------------------------
+# From django-foundation (spec 0018 here and there): access tokens for 15 minutes, kept in the
+# SPA's memory and sent as Bearer; refresh tokens for 14 days, rotated and blacklisted, in an
+# HttpOnly cookie that only /api/auth/token/refresh/ and logout/ read (they check
+# X-Requested-With and Origin). A reused refresh token ends every session of the account, and so
+# does a new password. The worker's daily flush-expired-tokens task deletes expired rows.
+globals().update(foundation.tokens(env, debug=DEBUG))
 
 # --- Database backups ------------------------------------------------------
 # Scheduled pg_dump backups and rollbacks, in Django admin (foundation.backups). Dumps go to
