@@ -58,17 +58,6 @@ class InvitationSerializer(serializers.ModelSerializer):
         return invite_link(request, invitation)
 
 
-class ReceivedInvitationSerializer(serializers.ModelSerializer):
-    """An invitation as its recipient sees it."""
-
-    realm_name = serializers.CharField(source="realm.name", read_only=True)
-    invited_by = serializers.CharField(source="invited_by.username", read_only=True, default=None)
-
-    class Meta:
-        model = RealmInvitation
-        fields = ["id", "realm_name", "role", "invited_by", "created_at"]
-
-
 class RegisterSerializer(serializers.Serializer):
     invite = serializers.UUIDField()
     username = serializers.RegexField(r"^[\w.@+-]{1,150}$")

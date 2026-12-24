@@ -80,7 +80,7 @@ units and payment methods first. Demo data never reaches it, because `seed` only
 `DEBUG=true`.
 
 **Inviting people:** on **Realms**, open a realm and choose **Invite**. Each invitation has a link
-to copy and send yourself. To have the app email it too, add a mail server to the `web` service's
+to copy and send yourself. It works once, for 7 days, and whoever has it can join. To have the app email it too, add a mail server to the `web` service's
 `environment` in your Compose file, for example
 `EMAIL_URL: smtp+tls://user:password@smtp.example.com:587` and
 `DEFAULT_FROM_EMAIL: Rent Tracker <you@example.com>`. Without them, nothing is emailed.

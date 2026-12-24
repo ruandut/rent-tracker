@@ -9,7 +9,7 @@ from django.utils import timezone
 from rest_framework.exceptions import ValidationError
 
 from .models import Profile, Realm, RealmInvitation, RealmMembership
-from .signals import realm_created
+from .signals import member_left, realm_created
 
 Role = RealmMembership.Role
 
@@ -38,10 +38,27 @@ def _unfocus(user, realm: Realm) -> None:
     Profile.objects.filter(user=user, focused_realm=realm).update(focused_realm=None)
 
 
+def _cancel_open_links(realm: Realm) -> None:
+    """Cancels every unanswered invitation. Admins can copy all of a realm's links, so someone
+    who stops being one could otherwise come back, as an admin, through any of them."""
+    RealmInvitation.objects.filter(realm=realm, status=RealmInvitation.Status.PENDING).delete()
+
+
+def _end(membership: RealmMembership) -> None:
+    realm, user = membership.realm, membership.user
+    if membership.is_admin:
+        _cancel_open_links(realm)
+    membership.delete()
+    _unfocus(user, realm)
+    member_left.send(sender=Realm, realm=realm, user=user)
+
+
 @transaction.atomic
 def set_role(membership: RealmMembership, role: str) -> RealmMembership:
     if membership.is_admin and role != Role.ADMIN and _admins(membership.realm).count() == 1:
         raise ValidationError({"detail": "A realm needs at least one admin."})
+    if membership.is_admin and role != Role.ADMIN:
+        _cancel_open_links(membership.realm)
     membership.role = role
     membership.save(update_fields=["role"])
     return membership
@@ -51,8 +68,7 @@ def set_role(membership: RealmMembership, role: str) -> RealmMembership:
 def remove_member(membership: RealmMembership) -> None:
     if membership.is_admin and _admins(membership.realm).count() == 1:
         raise ValidationError({"detail": "A realm needs at least one admin."})
-    membership.delete()
-    _unfocus(membership.user, membership.realm)
+    _end(membership)
 
 
 @transaction.atomic
@@ -71,8 +87,7 @@ def leave(membership: RealmMembership, new_admin: RealmMembership | None = None)
         if new_admin is None or new_admin.realm_id != realm.id or new_admin.pk == membership.pk:
             raise ValidationError({"new_admin": "Choose who takes over as admin."})
         set_role(new_admin, Role.ADMIN)
-    membership.delete()
-    _unfocus(membership.user, realm)
+    _end(membership)
 
 
 @transaction.atomic
@@ -91,20 +106,16 @@ def invite_link(request, invitation: RealmInvitation) -> str:
     return request.build_absolute_uri(f"/register?invite={invitation.token}")
 
 
-def _account_for(email: str):
-    return get_user_model().objects.filter(email__iexact=email).first()
-
-
 @transaction.atomic
 def invite(realm: Realm, email: str, role: str, invited_by) -> RealmInvitation:
     email = email.strip().lower()
-    account = _account_for(email)
-    if account and RealmMembership.objects.filter(realm=realm, user=account).exists():
+    if RealmMembership.objects.filter(realm=realm, user__email__iexact=email).exists():
         raise ValidationError({"email": "They're already a member."})
-    if RealmInvitation.objects.filter(
-        realm=realm, email__iexact=email, status=RealmInvitation.Status.PENDING
-    ).exists():
+    earlier = RealmInvitation.objects.filter(realm=realm, email__iexact=email)
+    if earlier.open().exists():
         raise ValidationError({"email": "They already have a pending invitation."})
+    # An expired one makes way for the new one.
+    earlier.filter(status=RealmInvitation.Status.PENDING).delete()
     return RealmInvitation.objects.create(
         realm=realm, email=email, role=role, invited_by=invited_by
     )
@@ -112,12 +123,12 @@ def invite(realm: Realm, email: str, role: str, invited_by) -> RealmInvitation:
 
 def send_invitation(request, invitation: RealmInvitation) -> bool:
     """Emails the invitation. False when it couldn't be sent; the link still works."""
-    has_account = _account_for(invitation.email) is not None
     inviter = invitation.invited_by.username if invitation.invited_by else "Someone"
-    if has_account:
-        action = f"Sign in at {request.build_absolute_uri('/realms')} to accept it."
-    else:
-        action = f"Create your account here to join:\n{invite_link(request, invitation)}"
+    action = (
+        "Open this link to join, with your account or a new one:\n"
+        f"{invite_link(request, invitation)}\n\n"
+        f"It works once, for {RealmInvitation.LIFETIME.days} days."
+    )
     try:
         send_mail(
             f"You're invited to {invitation.realm.name} on Rent Tracker",
@@ -131,18 +142,20 @@ def send_invitation(request, invitation: RealmInvitation) -> bool:
 
 
 def _respond(invitation: RealmInvitation, status: str) -> None:
-    if invitation.status != RealmInvitation.Status.PENDING:
-        raise ValidationError({"detail": "This invitation was already answered."})
-    invitation.status = status
-    invitation.responded_at = timezone.now()
-    invitation.save(update_fields=["status", "responded_at"])
+    """Answers it, in one query, so two answers sent together can't both count."""
+    answered = RealmInvitation.objects.filter(pk=invitation.pk).open()
+    if not answered.update(status=status, responded_at=timezone.now()):
+        raise ValidationError({"detail": "This invitation was already answered, or has expired."})
 
 
 @transaction.atomic
 def accept(invitation: RealmInvitation, user) -> RealmMembership:
+    if RealmMembership.objects.filter(user=user, realm=invitation.realm).exists():
+        # Left unanswered, for whoever it was meant for.
+        raise ValidationError({"detail": "You're already in this realm."})
     _respond(invitation, RealmInvitation.Status.ACCEPTED)
-    membership, _ = RealmMembership.objects.get_or_create(
-        user=user, realm=invitation.realm, defaults={"role": invitation.role}
+    membership = RealmMembership.objects.create(
+        user=user, realm=invitation.realm, role=invitation.role
     )
     focus(user, invitation.realm)
     return membership
@@ -155,16 +168,11 @@ def reject(invitation: RealmInvitation) -> None:
 
 @transaction.atomic
 def register(invitation: RealmInvitation, username: str, password: str):
-    """A new account for the invited address, which joins the invitation's realm."""
-    if invitation.status != RealmInvitation.Status.PENDING:
-        raise ValidationError({"detail": "This invitation was already answered."})
+    """A new account for the invited address, which joins the invitation's realm. Another account
+    may already claim that address, since nobody checks it: that mustn't keep its owner out."""
     users = get_user_model().objects
     if users.filter(username__iexact=username).exists():
         raise ValidationError({"username": "That username is taken."})
-    if _account_for(invitation.email):
-        raise ValidationError(
-            {"detail": "This address already has an account. Sign in to accept the invitation."}
-        )
     user = users.create_user(username=username, email=invitation.email, password=password)
     accept(invitation, user)
     return user

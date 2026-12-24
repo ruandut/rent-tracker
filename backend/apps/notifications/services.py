@@ -1,9 +1,25 @@
+import logging
+
 from django.db import transaction
+from django.dispatch import receiver
 from django.utils import timezone
+
+from apps.realms.signals import member_left
 
 from .delivery import DeliveryError, deliver
 from .models import SummarySchedule, next_occurrence
 from .summary import build_summary
+
+logger = logging.getLogger(__name__)
+
+
+@receiver(member_left, dispatch_uid="notifications.stop_their_summaries")
+def stop_their_summaries(sender, realm, user, **kwargs):
+    """Someone who left a realm stops getting its figures at their account's address."""
+    if user.email:
+        SummarySchedule.objects.filter(
+            realm=realm, channel=SummarySchedule.Channel.EMAIL, recipient__iexact=user.email
+        ).update(is_enabled=False)
 
 
 def reschedule(schedule: SummarySchedule) -> None:
@@ -47,6 +63,11 @@ def send_due_summaries() -> dict[str, int]:
             send_summary(schedule)
         except DeliveryError as exc:
             schedule.last_error = exc.message
+            failed += 1
+        except Exception:
+            # One realm's bad data mustn't stop everyone else's summaries.
+            logger.exception("Summary schedule %s failed", schedule.pk)
+            schedule.last_error = "Something went wrong making this summary."
             failed += 1
         else:
             schedule.last_sent_at = timezone.now()

@@ -1,8 +1,10 @@
 """Realm management. These work on any realm the user belongs to, by id, rather than on the
 request's current realm, so they use IsAuthenticated instead of the default InRealm."""
 
-from django.contrib.auth import get_user_model
+from uuid import UUID
+
 from django.db.models import Count
+from django.http import Http404
 from django.shortcuts import get_object_or_404
 from foundation.security import captcha, tokens
 from foundation.security.throttling import AuthThrottle, with_defaults
@@ -19,17 +21,16 @@ from .serializers import (
     InvitationSerializer,
     MemberSerializer,
     RealmSerializer,
-    ReceivedInvitationSerializer,
     RegisterSerializer,
 )
 
 Pending = RealmInvitation.Status.PENDING
 
 
-def _received(user):
-    if not user.email:
-        return RealmInvitation.objects.none()
-    return RealmInvitation.objects.filter(email__iexact=user.email, status=Pending)
+def _open_by_token(token) -> RealmInvitation:
+    return get_object_or_404(
+        RealmInvitation.objects.open().select_related("realm", "invited_by"), token=token
+    )
 
 
 class RealmViewSet(viewsets.ViewSet):
@@ -140,9 +141,7 @@ class RealmViewSet(viewsets.ViewSet):
     def invitations(self, request, pk=None):
         me = self._admin(pk)
         if request.method == "GET":
-            rows = RealmInvitation.objects.filter(realm_id=pk, status=Pending).select_related(
-                "invited_by"
-            )
+            rows = RealmInvitation.objects.open().filter(realm_id=pk).select_related("invited_by")
             return Response(
                 InvitationSerializer(rows, many=True, context={"request": request}).data
             )
@@ -164,20 +163,19 @@ class RealmViewSet(viewsets.ViewSet):
         get_object_or_404(RealmInvitation, realm_id=pk, pk=invitation_id, status=Pending).delete()
         return Response(status=status.HTTP_204_NO_CONTENT)
 
-    # --- invitations the user received ------------------------------------------------------
-
-    @action(detail=False, methods=["get"], url_path="received")
-    def received(self, request):
-        rows = _received(request.user).select_related("realm", "invited_by")
-        return Response(ReceivedInvitationSerializer(rows, many=True).data)
+    # --- answering an invitation, by its link's token -----------------------------------------
 
     @action(
         detail=False,
         methods=["post"],
-        url_path=r"received/(?P<invitation_id>\d+)/(?P<answer>accept|reject)",
+        url_path=r"invitations/(?P<token>[0-9a-f-]{36})/(?P<answer>accept|reject)",
     )
-    def answer(self, request, invitation_id=None, answer=None):
-        invitation = get_object_or_404(_received(request.user), pk=invitation_id)
+    def answer(self, request, token=None, answer=None):
+        """Only the token will do. The account's email proves nothing: it was never checked."""
+        try:
+            invitation = _open_by_token(UUID(token))
+        except ValueError as exc:
+            raise Http404 from exc
         if answer == "reject":
             services.reject(invitation)
             return Response(status=status.HTTP_204_NO_CONTENT)
@@ -188,23 +186,16 @@ class RealmViewSet(viewsets.ViewSet):
 # --- public: joining by invitation link -----------------------------------------------------
 
 
-def _pending_by_token(token) -> RealmInvitation:
-    return get_object_or_404(
-        RealmInvitation.objects.select_related("realm", "invited_by"), token=token, status=Pending
-    )
-
-
 @api_view(["GET"])
 @permission_classes([AllowAny])
 @throttle_classes(with_defaults(AuthThrottle))
 def invitation_by_token(request, token):
-    invitation = _pending_by_token(token)
+    invitation = _open_by_token(token)
     return Response(
         {
             "realm_name": invitation.realm.name,
             "email": invitation.email,
             "invited_by": invitation.invited_by.username if invitation.invited_by else None,
-            "has_account": get_user_model().objects.filter(email__iexact=invitation.email).exists(),
         }
     )
 
@@ -218,7 +209,7 @@ def register(request):
     serializer = RegisterSerializer(data=request.data)
     serializer.is_valid(raise_exception=True)
     data = serializer.validated_data
-    user = services.register(_pending_by_token(data["invite"]), data["username"], data["password"])
+    user = services.register(_open_by_token(data["invite"]), data["username"], data["password"])
     # Signed in as at token/: {"access"}, and the refresh token in its cookie.
     refresh = RefreshToken.for_user(user)
     return tokens.respond(

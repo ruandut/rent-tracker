@@ -562,16 +562,8 @@ export type RealmInvitation = {
   status: "pending" | "accepted" | "rejected";
   invited_by: string | null;
   created_at: string;
-  /** The register link, while the invitation is pending. */
+  /** The link that answers it, while it's open. */
   link: string | null;
   /** Only on the response to sending one. */
   email_sent?: boolean;
-};
-
-export type ReceivedInvitation = {
-  id: Id;
-  realm_name: string;
-  role: RealmRole;
-  invited_by: string | null;
-  created_at: string;
 };

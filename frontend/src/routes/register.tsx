@@ -1,7 +1,8 @@
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { Home } from "lucide-react";
 import { useRef, useState } from "react";
+import { toast } from "sonner";
 
 import { Altcha, type AltchaHandle } from "@/components/altcha";
 import { Field } from "@/components/form";
@@ -10,16 +11,17 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
-import { ApiError } from "@/lib/api";
+import { enterRealm } from "@/features/realms/use-realms";
+import { api, ApiError, useMe } from "@/lib/api";
 import { noteMaintenance } from "@/lib/maintenance";
-import { useAuth } from "@/stores/auth";
+import type { Realm } from "@/lib/types";
+import { isLoggedIn, logout, useAuth } from "@/stores/auth";
 import { useRealm } from "@/stores/realm";
 
 type Invitation = {
   realm_name: string;
   email: string;
   invited_by: string | null;
-  has_account: boolean;
 };
 
 export const Route = createFileRoute("/register")({
@@ -41,7 +43,10 @@ async function publicApi<T>(path: string, body?: unknown): Promise<T> {
   return data as T;
 }
 
-/** Joining by invitation link. There is no open sign-up: without an invite, this says so. */
+/**
+ * Joining by invitation link, with the account that's signed in or a new one. There is no open
+ * sign-up: without an invite, this says so. The link is the only way to answer an invitation.
+ */
 function RegisterPage() {
   const { invite } = Route.useSearch();
   const invitation = useQuery({
@@ -49,6 +54,15 @@ function RegisterPage() {
     queryFn: () => publicApi<Invitation>(`/api/auth/invitations/${invite}/`),
     enabled: !!invite,
     retry: false,
+  });
+  // Asks the server once whether this browser is signed in; the access token isn't kept on reload.
+  const session = useQuery({
+    queryKey: ["invitation", "signed-in"],
+    queryFn: isLoggedIn,
+    enabled: !!invite,
+    retry: false,
+    // Asked afresh each time: signing in and coming back here changes the answer.
+    gcTime: 0,
   });
 
   return (
@@ -76,32 +90,97 @@ function RegisterPage() {
         <CardContent>
           {!invite || invitation.isError ? (
             <p className="text-sm text-muted-foreground">
-              This invitation link isn't valid. It may have been used or cancelled already. Ask
+              This invitation link isn't valid. It may have expired, or been used or cancelled. Ask
               whoever invited you for a new one, or{" "}
               <Link to="/login" className="underline underline-offset-4">
                 sign in
               </Link>
               .
             </p>
-          ) : !invitation.data ? (
+          ) : !invitation.data || session.isPending ? (
             <div className="grid gap-3">
               <Skeleton className="h-8 w-full" />
               <Skeleton className="h-8 w-full" />
               <Skeleton className="h-8 w-full" />
             </div>
-          ) : invitation.data.has_account ? (
-            <p className="text-sm text-muted-foreground">
-              {invitation.data.email} already has an account.{" "}
-              <Link to="/login" className="underline underline-offset-4">
-                Sign in
-              </Link>{" "}
-              and accept the invitation under Realms.
-            </p>
+          ) : session.data ? (
+            <AnswerInvitation
+              invite={invite}
+              realmName={invitation.data.realm_name}
+              onSignedOut={() => void session.refetch()}
+            />
           ) : (
-            <RegisterForm invite={invite} />
+            <div className="grid gap-4">
+              <RegisterForm invite={invite} />
+              <p className="text-center text-sm text-muted-foreground">
+                Already have an account?{" "}
+                <Link to="/login" search={{ invite }} className="underline underline-offset-4">
+                  Sign in to join
+                </Link>
+              </p>
+            </div>
           )}
         </CardContent>
       </Card>
+    </div>
+  );
+}
+
+/** Someone signed in joins with that account, whatever address the invitation was sent to. */
+function AnswerInvitation({
+  invite,
+  realmName,
+  onSignedOut,
+}: {
+  invite: string;
+  realmName: string;
+  onSignedOut: () => void;
+}) {
+  const me = useMe();
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const answer = useMutation({
+    mutationFn: (choice: "accept" | "reject") =>
+      api<Realm | null>(`/api/realms/invitations/${invite}/${choice}/`, { method: "POST" }),
+    onSuccess: (realm) => {
+      if (realm) {
+        toast.success(`You joined ${realm.name}`);
+        enterRealm(realm.id);
+      } else {
+        toast.success("Invitation declined");
+      }
+      void queryClient.invalidateQueries({ queryKey: ["me"] });
+      void navigate({ to: "/" });
+    },
+  });
+  const switchAccount = useMutation({
+    mutationFn: logout,
+    onSuccess: () => {
+      queryClient.removeQueries({ queryKey: ["me"] });
+      onSignedOut();
+    },
+  });
+  const busy = answer.isPending || switchAccount.isPending;
+
+  return (
+    <div className="grid gap-4">
+      <p className="text-sm text-muted-foreground">
+        You're signed in as{" "}
+        <span className="font-medium text-foreground">{me.data?.username ?? "…"}</span>. Accepting
+        adds {realmName} to this account.
+      </p>
+      {answer.error && <p className="text-sm text-destructive">{answer.error.message}</p>}
+      <div className="grid grid-cols-2 gap-2">
+        <Button variant="outline" disabled={busy} onClick={() => answer.mutate("reject")}>
+          Decline
+        </Button>
+        <Button disabled={busy} onClick={() => answer.mutate("accept")}>
+          Accept
+        </Button>
+      </div>
+      <Button variant="ghost" size="sm" disabled={busy} onClick={() => switchAccount.mutate()}>
+        Use another account
+      </Button>
     </div>
   );
 }

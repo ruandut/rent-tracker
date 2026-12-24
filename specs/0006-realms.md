@@ -1,6 +1,6 @@
 # 0006 — Realms: separate rentals, shared with invited people
 
-- **Status:** Done (2026-11-07; written up afterwards, 2026-12-03)
+- **Status:** Done (2026-11-07; written up afterwards, 2026-12-03; invitations changed 2026-12-24)
 - **Depends on:** 0001–0005
 - **Django apps:** `realms`, and every domain app
 - **Touches:** frontend / backend / jobs
@@ -26,11 +26,18 @@ shared with chosen people, and nobody seeing a realm they aren't in.
 - Each browser tab sends `X-Realm`; without it the server uses the focused realm. Someone in no
   realm gets a clear "no realm" answer, not an empty app.
 - `/api/realms/`: list, create, rename (admins), switch, members (role changes and removal by
-  admins; at least one admin stays), leave, delete (typing the name), invitations (send, cancel,
-  accept, reject). `/api/auth/register/` and `/api/auth/invitations/<token>/` work signed out.
-- Inviting a new address emails a register link; an address that already has an account is
-  invited in the app. If the email fails, the invitation still exists. `EMAIL_URL` is optional
-  and only used for invites.
+  admins; at least one admin stays), leave, delete (typing the name), invitations (send, cancel).
+  `/api/auth/register/` and `/api/auth/invitations/<token>/` work signed out;
+  `/api/realms/invitations/<token>/accept/` and `reject/` answer with the signed-in account.
+- An invitation is answered only through its link, which carries a random token and works once,
+  for 7 days. The email address is just where it was sent: nobody checks that an account's
+  address is really its owner's, so it never decides who sees or accepts an invitation, and an
+  address that's already on an account can still register. If the email fails, the invitation
+  still exists. `EMAIL_URL` is optional and only used for invites.
+- Admins can copy every open link in their realm, so when an admin is removed, leaves or becomes
+  a member, all of the realm's open invitations are cancelled.
+- When someone leaves or is removed, `realms` sends `member_left`, and `notifications` switches
+  off the realm's email summaries to their account's address.
 - A new realm gets the maintenance tag and George's bill template. Summaries and delivery
   settings belong to their realm, and Hatchet tasks span every realm.
 - Frontend: a realm switcher, realms pages, invite registration, and `enterRealm()`, which drops
@@ -112,9 +119,9 @@ shared with chosen people, and nobody seeing a realm they aren't in.
 - When an admin invites an address with no account
 - Then an email with a register link is sent
 
-### AT-0006-19 — Someone with an account is invited in the app
+### AT-0006-19 — Someone with an account gets the same link
 - When an admin invites an address that has an account
-- Then the invitation waits in the app for them
+- Then the email has the invitation's link, as for a new address
 
 ### AT-0006-20 — A failed email still invites
 - When the invitation email can't be sent
@@ -128,20 +135,24 @@ shared with chosen people, and nobody seeing a realm they aren't in.
 - When an admin cancels an invitation
 - Then it's gone
 
-### AT-0006-23 — My invitations are found by my email
-- Then I see invitations sent to my email address
+### AT-0006-23 — An account with my email doesn't get my invitation
+- Given someone registered an account with my address, through a realm of their own
+- When an admin invites me
+- Then that account can't see or accept the invitation
+- And I can still join with the link
 
 ### AT-0006-24 — Accepting joins and opens the realm
-- When I accept an invitation
+- When I open an invitation's link, signed in, and accept
 - Then I'm a member and the realm is my focus
+- And the link doesn't work a second time
 
 ### AT-0006-25 — Rejecting doesn't join
 - When I reject an invitation
 - Then I'm not a member
 
-### AT-0006-26 — Someone else's invitation can't be accepted
-- When I try to accept an invitation sent to another address
-- Then it isn't found
+### AT-0006-26 — An invitation can't be answered without its link
+- When I try to accept or reject an invitation without its token
+- Then it isn't found, and it still waits for an answer
 
 ### AT-0006-27 — The invite link shows who invited me
 - When I open a register link, signed out
@@ -211,12 +222,29 @@ shared with chosen people, and nobody seeing a realm they aren't in.
 ### AT-0006-43 — Delivery settings are per realm
 - Then each realm has its own SMTP and Telegram settings, and sees only its own
 
+### AT-0006-44 — Invitations expire
+- Given an invitation sent more than 7 days ago
+- Then its link no longer works, it's off the pending list, and the address can be invited again
+
+### AT-0006-45 — Links stop working when an admin goes
+- Given open invitations
+- When an admin is removed, leaves or is made a member
+- Then none of the realm's open links work any more
+
+### AT-0006-46 — Summaries to someone who left stop
+- Given an email summary to a member's address
+- When they leave or are removed
+- Then it's switched off; other people's, and those in their other realms, carry on
+
 ## Decisions
 - Ruan accepted: focus kept in `Profile`, not a custom user model; joining only by email invite
   plus register link, no open sign-up; delivery settings per realm; a server-wide `EMAIL_URL`
   optional and only for invites.
 - Deliberate differences from threadboss: each tab sends `X-Realm`; the last member can't leave
   (they delete the realm, typing its name); leaving your last realm never deletes the user.
+- 2026-12-24, after a security audit: invitations used to be matched to accounts by email
+  address, which let anyone who had registered an address first take invitations sent to it. The
+  in-app list of invitations, which relied on that, is gone.
 - The upgrade migration put all existing data into a realm called "My rentals", with every
   existing user as admin.
 
@@ -226,5 +254,13 @@ shared with chosen people, and nobody seeing a realm they aren't in.
 - **Tests:** `apps/realms/test_realms.py` and `apps/realms/test_isolation.py`. The isolation
   file also holds each later feature's own isolation tests (CLAUDE.md requires one per
   endpoint); those keep plain names, since they're not that feature's scenarios.
+- **Invitation changes (2026-12-24):** no migration; an invitation's age comes from
+  `created_at`, so ones older than 7 days stop working on upgrade. Summaries record no author, so
+  only those sent to the leaver's own account address are switched off: Telegram ones, and ones to
+  another address, have to be checked by hand under Summaries.
+  Checked by hand in the browser: signing in from a link and accepting (at 375 px wide too),
+  declining, a used link, an existing member, and switching account. **Not tested:** an
+  invitation email reaching a real mail server, and two answers at the very same moment (the
+  test answers one invitation twice, from two copies loaded before either was answered).
 - **Checked:** the upgrade migration on a copy of the dev database. **Not tested:** that
   migration on the NAS's own data before it ran there.

@@ -272,6 +272,11 @@ The examples use Unit 24, R8 000 a month, invoiced on the 25th, due 7 days later
 - Then October's invoice has only the rent and isn't emailed, and the share still waits for
   December's invoice, which the worker makes and emails on the 25th as usual
 
+### AT-0016-27 — One broken rent doesn't stop the others
+- Given a rent whose invoice can't be made, in any realm
+- When the worker makes the invoices that are due
+- Then every other due invoice is made; the broken one is logged and tried again next hour
+
 ## Decisions
 Ruan answered on 2026-12-05:
 - Automatic email is a per-unit switch, off by default, so the first invoice can be checked.
@@ -345,3 +350,9 @@ first draft described but had no scenario for.
   then offered Nov and Oct; it was marked paid on the Invoices page; the dialog fits a 375 px
   wide screen with no sideways scrolling.
 - **Not tested:** nothing new beyond the above; there's no worker or email change.
+
+### One broken rent (2026-12-24)
+- **Code:** `make_due_rent_invoices` in `apps/invoices/rent.py` catches and logs each rent's
+  failure, and reports `failed` beside `made`.
+- **Tests:** `test_at_0016_27`, with a total too big to store in another realm. **Not tested:**
+  a real worker.

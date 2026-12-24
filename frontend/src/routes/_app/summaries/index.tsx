@@ -295,6 +295,14 @@ function DeliveryFields({ saved }: { saved: DeliverySettings }) {
     },
   });
 
+  // The saved password only goes to the server it was saved for, so a new one needs it again.
+  const passwordNeeded =
+    saved.has_smtp_password &&
+    form.smtp_host !== "" &&
+    (form.smtp_host !== saved.smtp_host ||
+      form.smtp_port !== String(saved.smtp_port) ||
+      form.smtp_use_tls !== saved.smtp_use_tls);
+
   const submit = (e: FormEvent) => {
     e.preventDefault();
     save.mutate();
@@ -351,12 +359,19 @@ function DeliveryFields({ saved }: { saved: DeliverySettings }) {
           <Field
             label="Password"
             htmlFor="d-password"
-            hint={saved.has_smtp_password ? "Saved. Leave blank to keep it." : undefined}
+            hint={
+              passwordNeeded
+                ? "Enter it again to change the mail server."
+                : saved.has_smtp_password
+                  ? "Saved. Leave blank to keep it."
+                  : undefined
+            }
           >
             <Input
               id="d-password"
               type="password"
               autoComplete="new-password"
+              required={passwordNeeded}
               value={form.smtp_password}
               onChange={(e) => set("smtp_password", e.target.value)}
             />

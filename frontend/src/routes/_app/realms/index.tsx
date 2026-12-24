@@ -1,6 +1,6 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { Check, Mail, Plus, X } from "lucide-react";
+import { Check, Plus } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 
@@ -20,8 +20,7 @@ import {
 } from "@/components/ui/table";
 import { enterRealm, useSwitchRealm } from "@/features/realms/use-realms";
 import { api, useMe } from "@/lib/api";
-import { formatDate } from "@/lib/format";
-import type { Realm, ReceivedInvitation } from "@/lib/types";
+import type { Realm } from "@/lib/types";
 
 export const Route = createFileRoute("/_app/realms/")({
   staticData: { title: "Realms" },
@@ -53,7 +52,6 @@ function RealmsPage() {
         </Button>
       }
     >
-      <ReceivedInvitations />
       {realms.isPending && !realms.data ? (
         <TableSkeleton rows={2} />
       ) : realms.data?.length ? (
@@ -117,7 +115,7 @@ function RealmsPage() {
         </div>
       ) : (
         <EmptyState title="You're not in any realm">
-          Create one for your own books, or ask someone to invite you to theirs.
+          Create one for your own books, or open the invitation link someone sent you.
         </EmptyState>
       )}
       <CreateRealmDialog open={open} onOpenChange={setOpen} />
@@ -169,69 +167,5 @@ function CreateRealmDialog({
         />
       </Field>
     </CrudDialog>
-  );
-}
-
-function ReceivedInvitations() {
-  const queryClient = useQueryClient();
-  const received = useQuery({
-    queryKey: ["realms", "received"],
-    queryFn: () => api<ReceivedInvitation[]>("/api/realms/received/"),
-  });
-  const answer = useMutation({
-    mutationFn: ({ id, accept }: { id: number; accept: boolean }) =>
-      api<Realm | null>(`/api/realms/received/${id}/${accept ? "accept" : "reject"}/`, {
-        method: "POST",
-      }),
-    onSuccess: (realm, { accept }) => {
-      if (accept && realm) {
-        toast.success(`You joined ${realm.name}`);
-        enterRealm(realm.id);
-      } else {
-        toast.success("Invitation declined");
-      }
-      void queryClient.invalidateQueries();
-    },
-    onError: (error) => toast.error(error.message),
-  });
-
-  if (!received.data?.length) return null;
-  return (
-    <div className="grid gap-2">
-      <h2 className="text-sm font-medium">Invitations</h2>
-      {received.data.map((invitation) => (
-        <div
-          key={invitation.id}
-          className="flex flex-wrap items-center gap-3 rounded-xl border bg-card p-4"
-        >
-          <Mail className="size-4 shrink-0 text-muted-foreground" />
-          <div className="min-w-0 flex-1">
-            <p className="truncate font-medium">{invitation.realm_name}</p>
-            <p className="truncate text-sm text-muted-foreground">
-              {invitation.invited_by ? `From ${invitation.invited_by}` : "Invitation"} · as{" "}
-              {invitation.role === "admin" ? "an admin" : "a member"} ·{" "}
-              {formatDate(invitation.created_at.slice(0, 10))}
-            </p>
-          </div>
-          <div className="flex gap-2">
-            <Button
-              size="sm"
-              variant="outline"
-              disabled={answer.isPending}
-              onClick={() => answer.mutate({ id: invitation.id, accept: false })}
-            >
-              <X /> Decline
-            </Button>
-            <Button
-              size="sm"
-              disabled={answer.isPending}
-              onClick={() => answer.mutate({ id: invitation.id, accept: true })}
-            >
-              <Check /> Accept
-            </Button>
-          </div>
-        </div>
-      ))}
-    </div>
   );
 }

@@ -4,7 +4,7 @@ from rest_framework.exceptions import PermissionDenied
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
-from apps.realms.models import RealmInvitation, RealmMembership
+from apps.realms.models import RealmMembership
 from apps.realms.permissions import resolve_membership
 
 
@@ -20,13 +20,6 @@ def me(request):
     except PermissionDenied:
         current = None
     realms = RealmMembership.objects.filter(user=user).select_related("realm")
-    pending = (
-        RealmInvitation.objects.filter(
-            email__iexact=user.email, status=RealmInvitation.Status.PENDING
-        ).count()
-        if user.email
-        else 0
-    )
     return Response(
         {
             "id": user.id,
@@ -34,7 +27,6 @@ def me(request):
             "email": user.email,
             "realm": _realm(current) if current else None,
             "realms": sorted((_realm(m) for m in realms), key=lambda r: r["name"].lower()),
-            "pending_invitations": pending,
             "app": {"version": settings.APP_VERSION, "commit": settings.APP_COMMIT or None},
         }
     )

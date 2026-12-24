@@ -45,19 +45,16 @@ export function RealmGate({ children }: { children: ReactNode }) {
 }
 
 function NoRealm() {
-  const me = useMe();
-  const invites = me.data?.pending_invitations ?? 0;
   return (
     <div className="mx-auto grid w-full max-w-xl gap-4 p-4 md:p-6">
       <EmptyState title="You're not in a realm yet">
         <p>
           A realm is one set of books: its rental units, accounts, bills and the people who share
-          them.
-          {invites > 0 && ` You have ${invites} invitation${invites === 1 ? "" : "s"} waiting.`}
+          them. If someone invited you, open the link they sent.
         </p>
         <Button asChild className="mt-4">
           <Link to="/realms">
-            <Building /> {invites > 0 ? "See invitations" : "Create a realm"}
+            <Building /> Create a realm
           </Link>
         </Button>
       </EmptyState>
