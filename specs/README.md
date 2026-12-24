@@ -63,3 +63,4 @@ invoices spec written before that work.
 | [0015](0015-login-walkthrough.md) | A walkthrough of the app beside the sign-in form | Done (checked by hand) |
 | [0016](0016-rent-invoices.md) | Monthly rent invoices, on their own or with the municipal charges, emailed | Done |
 | [0017](0017-manual-invoices.md) | Invoices made by hand, with their own lines; paid invoices can be reopened | Done |
+| [0018](0018-session-cookies.md) | Revocable JWTs: the blacklist, and the refresh token in an HttpOnly cookie | Approved |
