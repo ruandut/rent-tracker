@@ -153,8 +153,7 @@ async function refreshOnce(): Promise<string | null> {
   }
   // Down for maintenance: keep the cookie for when the app is back.
   if (await noteMaintenance(res)) return null;
-  // Over the sign-in routes' per-IP limit (shared with signing in): the cookie may still be
-  // good, so this isn't a sign-out.
+  // Over refresh's per-IP limit: the cookie may still be good, so this isn't a sign-out.
   if (res.status === 429) return null;
   if (!res.ok) {
     useAuth.getState().clear();

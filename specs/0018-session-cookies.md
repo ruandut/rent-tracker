@@ -206,8 +206,8 @@ Ruan chose (2026-12-24):
 - **A fixed session limit (the audit's step 6)** is a later spec.
 
 ## Implementation notes
-Built on django-foundation 0.7.0, which implements the server side (its spec 0018). Moving from
-0.4.1, the upgrade steps of 0.4.2, 0.5.0 and 0.6.0 were "none"; 0.7.0's were done.
+Built on django-foundation 0.7.1; 0.7.0 implements the server side (its spec 0018). Moving from
+0.4.1, the upgrade steps of 0.4.2, 0.5.0, 0.6.0 and 0.7.1 were "none"; 0.7.0's were done.
 
 Key files:
 
@@ -234,9 +234,10 @@ Deviations and additions:
   signing out or a password change, sent again, is a plain 401 `token_not_valid`, so an old
   device refreshing later can't sign out the session that replaced it. A password hash Django
   upgrades on sign-in (after a Django upgrade) ends the account's other sessions once.
-- A refresh answered 429 isn't treated as a sign-out. Refresh shares the sign-in routes'
-  strict per-IP limit (`THROTTLE_AUTH`, 10/min), which reloading the page a few times in a
-  minute reached while checking this by hand.
+- A refresh answered 429 isn't treated as a sign-out. On 0.7.0, refresh shared the sign-in
+  routes' strict per-IP limit (`THROTTLE_AUTH`, 10/min), which reloading the page a few times
+  in a minute reached while checking this by hand. 0.7.1 gives refresh and sign-out their own
+  limit (`THROTTLE_REFRESH`, 60/min); the frontend keeps the 429 handling as a fallback.
 - Once a refresh says the tab has no session, the login page's guard doesn't ask again, so a
   signed-out page load makes one refresh request, not two.
 

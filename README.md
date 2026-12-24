@@ -158,9 +158,10 @@ The app's own protection, which applies either way:
   A challenge can't be redeemed until 3 seconds after it was issued and works once. The key that
   signs challenges is `ALTCHA_HMAC_KEY`; `CAPTCHA_ENABLED: "false"` switches checking off.
 - **Rate limits:** every API request is limited per account once signed in, and per IP before
-  that; sign-in routes have a strict per-IP limit. The counters live in
-  a Postgres table, as there's no Redis. Tune them with `THROTTLE_ANON`, `THROTTLE_USER`,
-  `THROTTLE_AUTH`, `THROTTLE_CAPTCHA` and `THROTTLE_MFA` (e.g. `10/min`).
+  that; sign-in routes have a strict per-IP limit, and refreshing and signing out a looser one.
+  The counters live in a Postgres table, as there's no Redis. Tune them with `THROTTLE_ANON`,
+  `THROTTLE_USER`, `THROTTLE_AUTH`, `THROTTLE_REFRESH`, `THROTTLE_CAPTCHA` and `THROTTLE_MFA`
+  (e.g. `10/min`).
 - **Two-factor sign-in:** anyone can turn it on under **Security** (the menu under their name):
   an authenticator app, security keys or passkeys, and ten single-use recovery codes. Signing in
   then asks for a code or a key after the password, and so does the Django admin's login (which
