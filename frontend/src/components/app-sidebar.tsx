@@ -41,7 +41,6 @@ import {
   SidebarGroupLabel,
   SidebarHeader,
   SidebarMenu,
-  SidebarMenuBadge,
   SidebarMenuButton,
   SidebarMenuItem,
   SidebarRail,
@@ -57,7 +56,6 @@ type NavItem = {
   label: string;
   icon: LucideIcon;
   exact?: boolean;
-  badge?: "invitations";
 };
 
 const MONEY: NavItem[] = [
@@ -79,7 +77,7 @@ const SETUP: NavItem[] = [
   { to: "/beneficiaries", label: "Beneficiaries", icon: Users },
   { to: "/tags", label: "Tags", icon: Tags },
   { to: "/summaries", label: "Summaries", icon: Send },
-  { to: "/realms", label: "Realms", icon: Building, badge: "invitations" },
+  { to: "/realms", label: "Realms", icon: Building },
 ];
 
 /** On a phone the sidebar is a drawer over the page, so choosing a link should dismiss it. */
@@ -177,7 +175,6 @@ function RealmSwitcher() {
 function NavGroup({ label, items }: { label: string; items: NavItem[] }) {
   const matchRoute = useMatchRoute();
   const closeOnMobile = useCloseOnMobile();
-  const invitations = useMe().data?.pending_invitations ?? 0;
   return (
     <SidebarGroup>
       <SidebarGroupLabel>{label}</SidebarGroupLabel>
@@ -195,9 +192,6 @@ function NavGroup({ label, items }: { label: string; items: NavItem[] }) {
                   <span>{item.label}</span>
                 </Link>
               </SidebarMenuButton>
-              {item.badge === "invitations" && invitations > 0 && (
-                <SidebarMenuBadge>{invitations}</SidebarMenuBadge>
-              )}
             </SidebarMenuItem>
           ))}
         </SidebarMenu>

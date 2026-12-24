@@ -5,9 +5,11 @@ exactly one realm (TenantModel), and every API request works inside one realm (s
 """
 
 import uuid
+from datetime import timedelta
 
 from django.conf import settings
 from django.db import models
+from django.utils import timezone
 
 
 class Realm(models.Model):
@@ -56,9 +58,24 @@ class RealmMembership(models.Model):
         return self.role == self.Role.ADMIN
 
 
+class InvitationQuerySet(models.QuerySet):
+    def open(self):
+        """Not answered yet, and not expired: the ones whose link still works."""
+        return self.filter(
+            status=RealmInvitation.Status.PENDING,
+            created_at__gt=timezone.now() - RealmInvitation.LIFETIME,
+        )
+
+
 class RealmInvitation(models.Model):
-    """An invitation for an email address. Someone with an account accepts it in the app;
-    anyone else registers through the link, which carries the token."""
+    """An invitation, answered through its link, which carries the token.
+
+    The token is the only proof that an invitation is someone's. The email is where it was sent,
+    never a reason to let an account see or accept it: nobody checks that an account's email is
+    really theirs.
+    """
+
+    LIFETIME = timedelta(days=7)
 
     class Status(models.TextChoices):
         PENDING = "pending", "Pending"
@@ -81,6 +98,8 @@ class RealmInvitation(models.Model):
     )
     created_at = models.DateTimeField(auto_now_add=True)
     responded_at = models.DateTimeField(null=True, blank=True)
+
+    objects = InvitationQuerySet.as_manager()
 
     class Meta:
         ordering = ["-created_at", "-id"]

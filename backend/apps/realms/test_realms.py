@@ -1,6 +1,6 @@
 """Realm management: creating, switching, members, leaving, deleting and invitations."""
 
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 from unittest.mock import patch
 
@@ -8,12 +8,15 @@ import pytest
 from django.contrib.auth import get_user_model
 from django.core import mail
 from django.core.management import call_command
+from django.utils import timezone
+from rest_framework.exceptions import ValidationError
 from rest_framework.test import APIClient
 
 from apps.bills.models import Bill, BillTemplate
 from apps.ledger.models import PaymentMethod, RentalUnit, Tag, Transaction
 from apps.notifications import services as notification_services
 from apps.notifications.models import DeliverySettings, SummarySchedule
+from apps.realms import services
 from apps.realms.models import Profile, Realm, RealmInvitation, RealmMembership
 from apps.realms.services import create_realm
 from conftest import client_for
@@ -32,6 +35,11 @@ def make_user(name, email=""):
 
 def join(user, realm, role="member"):
     return RealmMembership.objects.create(user=user, realm=realm, role=role)
+
+
+def register(token, username):
+    body = {"invite": str(token), "username": username, "password": "a-long-passphrase"}
+    return APIClient().post("/api/auth/register/", body, format="json")
 
 
 # --- me ------------------------------------------------------------------------------------
@@ -228,11 +236,10 @@ def test_at_0006_18_a_new_address_gets_a_register_link(api, realm):
     assert api.get(f"/api/realms/{realm.id}/invitations/").json()[0]["link"] == data["link"]
 
 
-def test_at_0006_19_someone_with_an_account_is_invited_in_the_app(api, realm):
+def test_at_0006_19_someone_with_an_account_gets_the_same_link(api, realm):
     make_user("known", "known@example.com")
-    api.post(f"/api/realms/{realm.id}/invitations/", {"email": "known@example.com"})
-    assert "/register" not in mail.outbox[0].body
-    assert "/realms" in mail.outbox[0].body
+    res = api.post(f"/api/realms/{realm.id}/invitations/", {"email": "known@example.com"})
+    assert res.json()["link"] in mail.outbox[0].body
 
 
 def test_at_0006_20_a_failed_email_still_invites(api, realm):
@@ -257,6 +264,10 @@ def test_at_0006_22_admins_cancel_invitations(api, realm):
     assert not RealmInvitation.objects.exists()
 
 
+def answer(client, token, choice="accept"):
+    return client.post(f"/api/realms/invitations/{token}/{choice}/")
+
+
 @pytest.fixture
 def invited(api, realm):
     """Someone with an account, invited by email."""
@@ -265,37 +276,135 @@ def invited(api, realm):
     return person
 
 
-def test_at_0006_23_my_invitations_are_found_by_my_email(api, realm, invited):
-    rows = client_for(invited).get("/api/realms/received/").json()
-    assert [(r["realm_name"], r["invited_by"]) for r in rows] == [("Test realm", "tester")]
-    assert client_for(invited).get("/api/auth/me/").json()["pending_invitations"] == 1
-    # Nobody else sees it.
-    assert api.get("/api/realms/received/").json() == []
+def test_at_0006_23_an_account_with_my_email_doesnt_get_my_invitation(api, realm):
+    # Anyone can make a realm, invite someone's address and register it with the link they see.
+    mallory = make_user("mallory", "mallory@example.com")
+    own = create_realm(mallory, "Bait")
+    link = (
+        client_for(mallory)
+        .post(f"/api/realms/{own.id}/invitations/", {"email": "accountant@example.com"})
+        .json()["link"]
+    )
+    register(link.split("invite=")[1], "squatter")
+    squatter = client_for(User.objects.get(username="squatter"))
+
+    res = api.post(
+        f"/api/realms/{realm.id}/invitations/",
+        {"email": "accountant@example.com", "role": "admin"},
+    )
+    assert "Test realm" not in str(squatter.get("/api/auth/me/").json())
+    invitation = RealmInvitation.objects.get(realm=realm)
+    for path in (f"received/{invitation.id}/accept/", f"invitations/{invitation.id}/accept/"):
+        assert squatter.post(f"/api/realms/{path}").status_code == 404
+    assert squatter.get("/api/realms/received/").status_code == 404
+    # The accountant still joins with their link, though the address is taken.
+    assert register(res.json()["link"].split("invite=")[1], "accountant").status_code == 201
+    people = RealmMembership.objects.filter(realm=realm).values_list("user__username", flat=True)
+    assert set(people) == {"tester", "accountant"}
 
 
 def test_at_0006_24_accepting_joins_and_opens_the_realm(realm, invited):
     client = client_for(invited)
-    invitation = RealmInvitation.objects.get()
-    assert client.post(f"/api/realms/received/{invitation.id}/accept/").status_code == 200
+    token = RealmInvitation.objects.get().token
+    assert answer(client, token).status_code == 200
     assert RealmMembership.objects.get(user=invited).realm == realm
     assert Profile.of(invited).focused_realm == realm
     assert client.get("/api/units/").status_code == 200
-    assert client.post(f"/api/realms/received/{invitation.id}/accept/").status_code == 404
+    assert answer(client, token).status_code == 404
 
 
 def test_at_0006_25_rejecting_doesnt_join(realm, invited):
-    invitation = RealmInvitation.objects.get()
-    client = client_for(invited)
-    assert client.post(f"/api/realms/received/{invitation.id}/reject/").status_code == 204
+    token = RealmInvitation.objects.get().token
+    assert answer(client_for(invited), token, "reject").status_code == 204
     assert not RealmMembership.objects.filter(user=invited).exists()
     assert RealmInvitation.objects.get().status == "rejected"
 
 
-def test_at_0006_26_someone_elses_invitation_cannot_be_accepted(realm, invited):
-    stranger = make_user("stranger", "stranger@example.com")
-    invitation = RealmInvitation.objects.get()
-    res = client_for(stranger).post(f"/api/realms/received/{invitation.id}/accept/")
-    assert res.status_code == 404
+def test_at_0006_26_an_invitation_cannot_be_answered_without_its_link(realm, invited):
+    client = client_for(invited)
+    for guess in ("00000000-0000-0000-0000-000000000000", "-" * 36):
+        assert answer(client, guess).status_code == 404
+        assert answer(client, guess, "reject").status_code == 404
+    token = RealmInvitation.objects.get().token
+    assert answer(APIClient(), token).status_code == 401
+    assert RealmInvitation.objects.get().status == "pending"
+
+
+def test_a_member_opening_someones_link_doesnt_use_it_up(api, invited):
+    token = RealmInvitation.objects.get().token
+    assert answer(api, token).status_code == 400
+    assert answer(client_for(invited), token).status_code == 200
+
+
+def test_two_answers_at_once_count_as_one(realm, invited):
+    first, second = (RealmInvitation.objects.get() for _ in range(2))
+    services.accept(first, invited)
+    with pytest.raises(ValidationError):
+        services.register(second, "second", "a-long-passphrase")
+    assert not User.objects.filter(username="second").exists()
+
+
+def test_at_0006_44_invitations_expire(api, realm, invited):
+    url = f"/api/realms/{realm.id}/invitations/"
+    RealmInvitation.objects.update(created_at=timezone.now() - timedelta(days=7, minutes=1))
+    token = RealmInvitation.objects.get().token
+    assert APIClient().get(f"/api/auth/invitations/{token}/").status_code == 404
+    assert register(token, "late").status_code == 404
+    assert answer(client_for(invited), token).status_code == 404
+    assert api.get(url).json() == []
+    # The address can be invited again.
+    assert api.post(url, {"email": "invitee@example.com"}).status_code == 201
+
+
+@pytest.mark.parametrize("how", ["removed", "demoted", "leaves"])
+def test_at_0006_45_links_stop_working_when_an_admin_goes(api, realm, how):
+    other = make_user("other-admin", "other@example.com")
+    join(other, realm, "admin")
+    link = client_for(other).post(
+        f"/api/realms/{realm.id}/invitations/", {"email": "way-back@example.com", "role": "admin"}
+    )
+    # One sent by someone else: every admin can copy it too.
+    api.post(f"/api/realms/{realm.id}/invitations/", {"email": "fresh@example.com"})
+    tokens = list(RealmInvitation.objects.values_list("token", flat=True))
+    assert link.status_code == 201 and len(tokens) == 2
+
+    member_url = f"/api/realms/{realm.id}/members/{other.id}/"
+    if how == "removed":
+        assert api.delete(member_url).status_code == 204
+    elif how == "demoted":
+        assert api.patch(member_url, {"role": "member"}).status_code == 200
+    else:
+        assert client_for(other).post(f"/api/realms/{realm.id}/leave/").status_code == 204
+    for token in tokens:
+        assert register(token, "back").status_code == 404
+
+
+def test_a_plain_member_going_leaves_invitations_alone(api, realm, member, invited):
+    assert api.delete(f"/api/realms/{realm.id}/members/{member.id}/").status_code == 204
+    assert answer(client_for(invited), RealmInvitation.objects.get().token).status_code == 200
+
+
+@pytest.mark.parametrize("how", ["removed", "leaves"])
+def test_at_0006_46_summaries_to_someone_who_left_stop(api, realm, member, how):
+    def summary(where, recipient):
+        return SummarySchedule.objects.create(
+            realm=where,
+            name=recipient,
+            channel="email",
+            recipient=recipient,
+            frequency="daily",
+            start_at=timezone.now(),
+        )
+
+    theirs = summary(realm, "Member@example.com")
+    mine = summary(realm, "tester@example.com")
+    elsewhere = summary(create_realm(member, "Member's own"), "member@example.com")
+    if how == "removed":
+        api.delete(f"/api/realms/{realm.id}/members/{member.id}/")
+    else:
+        client_for(member).post(f"/api/realms/{realm.id}/leave/")
+    enabled = SummarySchedule.objects.filter(is_enabled=True)
+    assert set(enabled) == {mine, elsewhere} and theirs not in enabled
 
 
 @pytest.fixture
@@ -310,7 +419,6 @@ def test_at_0006_27_the_invite_link_shows_who_invited_me(invitation):
         "realm_name": "Test realm",
         "email": "fresh@example.com",
         "invited_by": "tester",
-        "has_account": False,
     }
 
 

@@ -5,3 +5,6 @@ from django.dispatch import Signal
 
 # Sent inside the creating transaction with `realm=`.
 realm_created = Signal()
+
+# Someone left a realm or was removed. Sent inside that transaction with `realm=` and `user=`.
+member_left = Signal()

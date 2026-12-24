@@ -21,6 +21,8 @@ monthly or once) instead of having to open the app.
 - Credentials are encrypted at rest with `apps/notifications/crypto.py` (a key derived from
   `DJANGO_SECRET_KEY`) and never returned: the API says only whether one is set. A blank value
   in a PATCH keeps the saved one.
+- A saved SMTP password only goes to the server it was saved for: changing the host, port or TLS
+  needs the password again, and removing the host forgets it.
 - `/api/notifications/schedules/`: name, channel (email or Telegram), recipient (an email
   address or a Telegram chat id, which may be a negative group id), frequency (once, daily,
   weekly, monthly), start, enabled. `next_run_at` is worked out on save; a past start rolls
@@ -121,6 +123,19 @@ monthly or once) instead of having to open the app.
 - Then I'm told which of those went wrong, without the server's own reply, which goes to the
   server log instead
 
+### AT-0003-21 — A new mail server needs the password again
+- Given a saved SMTP password
+- When an admin changes the server, port or TLS without entering the password
+- Then it's refused, and nothing changes
+
+### AT-0003-22 — Removing the mail server forgets its password
+- When I clear the SMTP server
+- Then the saved password is gone
+
+### AT-0003-23 — One broken summary doesn't stop the others
+- Given a summary that fails in a way nobody expected
+- Then the other summaries still go out, and the broken one says it failed, without details
+
 ## Decisions
 - Hatchet stays in production for this task (and later backups).
 
@@ -134,3 +149,7 @@ monthly or once) instead of having to open the app.
   server's reply used to be shown as is; CodeQL flagged that as exposing exception details.
 - **Checked live:** an email summary arrived from the NAS on 2026-11-06. **Not confirmed:** a
   live Telegram send, which has never been watched arriving from here.
+- **Mail password and broken summaries** (AT-0003-21 to 23, added 2026-12-24 after a security
+  audit): a realm's admin could point the mail server at their own and be sent the saved
+  password. The form asks for the password again, checked in the browser. **Not tested:** a real
+  mail server, or the change running in a real worker.

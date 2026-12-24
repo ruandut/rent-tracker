@@ -217,11 +217,71 @@ def test_at_0003_16_credentials_are_never_shown_again(api, realm):
 
 
 def test_at_0003_18_leaving_a_credential_blank_keeps_it(api, realm):
-    api.patch("/api/notifications/settings/", {"smtp_password": "hunter2"}, format="json")
-    api.patch(
-        "/api/notifications/settings/", {"smtp_password": "", "smtp_host": "x"}, format="json"
-    )
+    url = "/api/notifications/settings/"
+    api.patch(url, {"smtp_host": "mail.test", "smtp_password": "hunter2"}, format="json")
+    # The form sends everything back, the password blank.
+    body = {
+        "smtp_host": "mail.test",
+        "smtp_port": "587",
+        "smtp_password": "",
+        "from_email": "rent@example.com",
+    }
+    assert api.patch(url, body, format="json").status_code == 200
     assert decrypt(DeliverySettings.load(realm).smtp_password_encrypted) == "hunter2"
+
+
+@pytest.mark.parametrize(
+    "change", [{"smtp_host": "evil.test"}, {"smtp_port": 25}, {"smtp_use_tls": False}]
+)
+def test_at_0003_21_a_new_mail_server_needs_the_password_again(api, realm, change):
+    url = "/api/notifications/settings/"
+    api.patch(url, {"smtp_host": "mail.test", "smtp_password": "hunter2"}, format="json")
+    res = api.patch(url, {**change, "smtp_password": ""}, format="json")
+    assert res.status_code == 400 and "smtp_password" in res.json()
+    assert DeliverySettings.load(realm).smtp_host == "mail.test"
+    assert api.patch(url, {**change, "smtp_password": "new"}, format="json").status_code == 200
+    assert decrypt(DeliverySettings.load(realm).smtp_password_encrypted) == "new"
+
+
+def test_at_0003_22_removing_the_mail_server_forgets_its_password(api, realm):
+    url = "/api/notifications/settings/"
+    api.patch(url, {"smtp_host": "mail.test", "smtp_password": "hunter2"}, format="json")
+    assert api.patch(url, {"smtp_host": ""}, format="json").status_code == 200
+    assert api.get(url).json()["has_smtp_password"] is False
+
+
+def test_at_0003_23_one_broken_summary_doesnt_stop_the_others(realm):
+    broken, fine = schedule(realm, name="A"), schedule(realm, name="B")
+
+    def deliver(item, subject, body):
+        if item == broken:
+            raise RuntimeError("secret detail")
+
+    with patch.object(services, "deliver", deliver):
+        assert services.send_due_summaries() == {"sent": 1, "failed": 1}
+    broken.refresh_from_db()
+    fine.refresh_from_db()
+    assert fine.last_sent_at and broken.next_run_at > timezone.now()
+    assert broken.last_error and "secret" not in broken.last_error
+
+
+def test_an_email_that_cannot_be_made_is_a_delivery_error(realm):
+    settings = DeliverySettings.objects.create(
+        realm=realm, smtp_host="a" * 70 + ".test", from_email="rent@example.com"
+    )
+    # Too long to be a hostname, so it's refused before anything is looked up.
+    with pytest.raises(DeliveryError, match="couldn't be made"):
+        delivery.deliver(schedule(realm), "Subject", "Body")
+    settings.smtp_host = "mail.test"
+    settings.save()
+    with (
+        patch("apps.notifications.delivery.get_connection") as connection,
+        pytest.raises(DeliveryError, match="couldn't be made"),
+    ):
+        connection.return_value = mail.get_connection(
+            "django.core.mail.backends.locmem.EmailBackend"
+        )
+        delivery.deliver(schedule(realm), "Two\nlines", "Body")
 
 
 def test_at_0003_19_send_test_reports_without_touching_the_schedule(api, realm):

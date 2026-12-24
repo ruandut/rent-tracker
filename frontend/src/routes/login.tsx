@@ -22,14 +22,20 @@ import {
 import { useRealm } from "@/stores/realm";
 
 export const Route = createFileRoute("/login")({
-  beforeLoad: async () => {
-    if (await isLoggedIn()) throw redirect({ to: "/" });
+  // An invitation link's token, to go back to it once signed in.
+  validateSearch: (search: Record<string, unknown>): { invite?: string } =>
+    typeof search.invite === "string" ? { invite: search.invite } : {},
+  beforeLoad: async ({ search }) => {
+    if (!(await isLoggedIn())) return;
+    if (search.invite) throw redirect({ to: "/register", search: { invite: search.invite } });
+    throw redirect({ to: "/" });
   },
   component: LoginPage,
 });
 
 function LoginPage() {
   const navigate = useNavigate();
+  const { invite } = Route.useSearch();
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [captcha, setCaptcha] = useState<string | null>(null);
@@ -39,7 +45,8 @@ function LoginPage() {
   const signedIn = () => {
     // Start from the realm this account last used, not whatever this browser last showed.
     useRealm.getState().setRealmId(null);
-    void navigate({ to: "/" });
+    if (invite) void navigate({ to: "/register", search: { invite } });
+    else void navigate({ to: "/" });
   };
   const signIn = useMutation({
     mutationFn: (payload: string) => login(username, password, payload),

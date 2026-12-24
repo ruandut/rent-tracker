@@ -5,6 +5,7 @@ from decimal import Decimal
 from unittest.mock import patch
 
 import pytest
+from django.contrib.auth import get_user_model
 from django.core import mail
 from django.utils import timezone
 
@@ -13,6 +14,8 @@ from apps.invoices.rent import make_due_rent_invoices
 from apps.invoices.test_invoices import bill_body
 from apps.ledger.models import RentalUnit
 from apps.notifications.models import DeliverySettings
+from apps.realms.services import create_realm
+from conftest import client_for
 
 URL = "/api/invoices/"
 SCHEDULES = "/api/rent-schedules/"
@@ -473,3 +476,36 @@ def test_at_0016_26_a_past_month_has_the_rent_alone_and_is_not_emailed(
     assert december.period == date(2026, 12, 1)
     assert CombinedShare.objects.get(rental_unit=unit).invoice == december
     assert [m.subject for m in mail.outbox] == [f"Invoice {december.number} from Rent Tracker"]
+
+
+def test_at_0016_27_one_broken_rent_doesnt_stop_the_others(api, units, today, caplog):
+    """A total too big to store, in another realm whose unit is first in line."""
+    other = create_realm(get_user_model().objects.create_user("other"), "Other")
+    bad = RentalUnit.objects.create(realm=other, name="!")
+    theirs = client_for(other.memberships.get().user)
+    huge = "9999999999.99"
+    schedule(theirs, bad, amount=huge, combine_municipal=True)
+    schedule(api, units[0])
+    template = theirs.get("/api/bill-templates/").json()[0]
+    section = next(
+        s["key"]
+        for s in template["definition"]["sections"]
+        if not any(field["required"] for field in s["fields"])
+    )
+    body = {
+        "template": template["id"],
+        "period": "2026-12-01",
+        "account_number": "1",
+        "units": [
+            {
+                "rental_unit": bad.id,
+                "lines": [{"section": section, "charge_type": "other", "amount_excl": huge}],
+            }
+        ],
+    }
+    assert theirs.post("/api/bills/", body, format="json").status_code == 201
+
+    today(date(2026, 12, 25))
+    assert make_due_rent_invoices() == {"made": 1, "failed": 1}
+    assert len(rent_invoices(units[0])) == 1 and not rent_invoices(bad)
+    assert "failed" in caplog.text

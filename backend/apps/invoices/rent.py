@@ -8,6 +8,7 @@ charges gets every share waiting for it (a CombinedShare) on the worker's invoic
 
 from __future__ import annotations
 
+import logging
 from datetime import date, timedelta
 
 from django.db import transaction
@@ -20,6 +21,8 @@ from apps.notifications.delivery import DeliveryError
 from .emailing import email_invoice
 from .models import ZERO, CombinedShare, Invoice, RentSchedule, month_start, next_month
 from .services import next_number, sync_invoices, update_rent_invoice
+
+logger = logging.getLogger(__name__)
 
 
 def rent_line(description: str, period: date, amount) -> dict:
@@ -131,11 +134,16 @@ def invoice_past_month(schedule: RentSchedule, period: date, today: date | None 
 
 def make_due_rent_invoices(today: date | None = None) -> dict[str, int]:
     today = today or timezone.localdate()
-    made = 0
+    made = failed = 0
     for schedule_id in RentSchedule.objects.filter(is_enabled=True).values_list("id", flat=True):
-        if make_rent_invoice(schedule_id, today):
-            made += 1
-    return {"made": made}
+        try:
+            if make_rent_invoice(schedule_id, today):
+                made += 1
+        except Exception:
+            # One realm's bad data mustn't stop everyone else's invoices. Tried again next hour.
+            logger.exception("Rent schedule %s failed", schedule_id)
+            failed += 1
+    return {"made": made, "failed": failed}
 
 
 def invoice_separately(bill: Bill, rental_unit_id: int) -> Invoice | None:

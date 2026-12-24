@@ -68,6 +68,13 @@ def send_email(
         # the mail server, and can name internal hosts or software.
         logger.warning("Email to %s via %s failed", to, settings.smtp_host, exc_info=True)
         raise DeliveryError(_email_failure(exc, settings)) from exc
+    except ValueError as exc:
+        # Django refuses line breaks in headers, and Python hostnames that can't exist.
+        logger.warning("Email to %s couldn't be made", to, exc_info=True)
+        raise DeliveryError(
+            "The email couldn't be made. Check the mail server's name, and that names on the "
+            "email have no line breaks."
+        ) from exc
 
 
 def _email_failure(exc: Exception, settings: DeliverySettings) -> str:

@@ -166,7 +166,6 @@ export type Me = {
   /** The realm this tab's requests work in; null when the user has none (or lost access). */
   realm: RealmRef | null;
   realms: RealmRef[];
-  pending_invitations: number;
   /** The release running, and the commit its image was built from (null when run locally). */
   app: { version: string; commit: string | null };
 };

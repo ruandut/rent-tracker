@@ -351,7 +351,7 @@ function InviteDialog({
       open={open}
       onOpenChange={(value) => !value && reset()}
       title="Invite someone"
-      description="They get a link to create an account, or see the invitation under Realms if they already have one."
+      description="They get a link to join with, using their account or a new one. It works once, for 7 days."
       onSubmit={() => invite.mutate({ email, role }, { onSuccess: (data) => setSent(data) })}
       saving={invite.isPending}
       error={invite.error?.message}
