@@ -9,8 +9,8 @@ import { isLoggedIn } from "@/stores/auth";
 
 // Pathless layout: every signed-in page renders inside the sidebar, under the shared filters.
 export const Route = createFileRoute("/_app")({
-  beforeLoad: () => {
-    if (!isLoggedIn()) throw redirect({ to: "/login" });
+  beforeLoad: async () => {
+    if (!(await isLoggedIn())) throw redirect({ to: "/login" });
   },
   component: AppLayout,
 });

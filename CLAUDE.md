@@ -128,9 +128,13 @@ both rulesets, in every repository that follows this flow: nothing in the repo e
 
 ## Frontend
 
-- TanStack Query owns server data, Zustand owns tokens, the tab's realm and the shared filters, and
-  TanStack Router owns the URL. Change realm only through `enterRealm()`, which drops the old
-  realm's cached data. Routes use one folder per screen under `src/routes/_app/`.
+- TanStack Query owns server data, Zustand owns the access token (in memory, never persisted),
+  the tab's realm and the shared filters, and TanStack Router owns the URL. Change realm only
+  through `enterRealm()`, which drops the old realm's cached data. Routes use one folder per
+  screen under `src/routes/_app/`.
+- The refresh token is an HttpOnly cookie only `/api/auth/token/refresh/` and `logout/` read
+  (django-foundation's spec 0018). Never put a token in `localStorage`, and never return one in
+  a JSON body: answers that sign someone in go through `foundation.security.tokens.respond()`.
 - Build for phone width too, using `useIsMobile()` when the layout has to change. Pages must not
   scroll sideways.
 - Table rows stay one consistent height. Give the main text column `flexCell` from

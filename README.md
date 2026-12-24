@@ -158,9 +158,10 @@ The app's own protection, which applies either way:
   A challenge can't be redeemed until 3 seconds after it was issued and works once. The key that
   signs challenges is `ALTCHA_HMAC_KEY`; `CAPTCHA_ENABLED: "false"` switches checking off.
 - **Rate limits:** every API request is limited per account once signed in, and per IP before
-  that; sign-in routes have a strict per-IP limit. The counters live in
-  a Postgres table, as there's no Redis. Tune them with `THROTTLE_ANON`, `THROTTLE_USER`,
-  `THROTTLE_AUTH`, `THROTTLE_CAPTCHA` and `THROTTLE_MFA` (e.g. `10/min`).
+  that; sign-in routes have a strict per-IP limit, and refreshing and signing out a looser one.
+  The counters live in a Postgres table, as there's no Redis. Tune them with `THROTTLE_ANON`,
+  `THROTTLE_USER`, `THROTTLE_AUTH`, `THROTTLE_REFRESH`, `THROTTLE_CAPTCHA` and `THROTTLE_MFA`
+  (e.g. `10/min`).
 - **Two-factor sign-in:** anyone can turn it on under **Security** (the menu under their name):
   an authenticator app, security keys or passkeys, and ten single-use recovery codes. Signing in
   then asks for a code or a key after the password, and so does the Django admin's login (which
@@ -168,11 +169,16 @@ The app's own protection, which applies either way:
   on the LAN; app codes work on both. `MFA_ENCRYPTION_KEY` encrypts the secrets: keep it, since
   without it no authenticator app works. A superuser turns off someone's 2FA, say after a lost
   phone, by deleting their rows under **MFA → Authenticators** in the Django admin.
+- **Sessions:** the access token lasts 15 minutes and lives only in the page's memory; the
+  refresh token (14 days) is an HttpOnly cookie that scripts can't read. Each refresh swaps it
+  for a new one. Signing out ends that session on the server, a new password ends every session
+  of the account, and a refresh token used twice (a stolen copy) ends them all too. The worker
+  deletes expired tokens' records daily.
 - **Headers:** a Content Security Policy that only runs this site's own scripts,
   `X-Frame-Options: DENY`, `nosniff`, a same-origin referrer policy and a Permissions-Policy that
   turns off camera, microphone, location and the like.
 
-All four come from [django-foundation](https://github.com/ruandut/django-foundation), the shared
+All five come from [django-foundation](https://github.com/ruandut/django-foundation), the shared
 package for the captcha, rate limits, two-factor sign-in, headers and the Hatchet worker;
 `config/settings.py` switches them on.
 
