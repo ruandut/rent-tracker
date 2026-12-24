@@ -22,8 +22,8 @@ import {
 import { useRealm } from "@/stores/realm";
 
 export const Route = createFileRoute("/login")({
-  beforeLoad: () => {
-    if (isLoggedIn()) throw redirect({ to: "/" });
+  beforeLoad: async () => {
+    if (await isLoggedIn()) throw redirect({ to: "/" });
   },
   component: LoginPage,
 });

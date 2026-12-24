@@ -49,7 +49,7 @@ import {
 } from "@/components/ui/sidebar";
 import { useSwitchRealm } from "@/features/realms/use-realms";
 import { useMe } from "@/lib/api";
-import { useAuth } from "@/stores/auth";
+import { logout } from "@/stores/auth";
 import { useRealm } from "@/stores/realm";
 
 type NavItem = {
@@ -236,8 +236,8 @@ function UserMenu() {
             </DropdownMenuItem>
             <DropdownMenuSeparator />
             <DropdownMenuItem
-              onClick={() => {
-                useAuth.getState().clear();
+              onClick={async () => {
+                await logout();
                 useRealm.getState().setRealmId(null);
                 queryClient.clear();
                 void navigate({ to: "/login" });
