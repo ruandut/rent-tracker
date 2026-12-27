@@ -1,12 +1,12 @@
 import { Droplets, Plus, Zap } from "lucide-react";
 import { useState } from "react";
 
-import { FilterBar } from "@/components/filter-bar";
 import { EmptyState, flexCell, ListState, ListTable, Page, Stat } from "@/components/page";
 import { Button } from "@/components/ui/button";
 import { TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { BillBadge, useOpenBill } from "@/features/bills";
+import { FilterBar } from "@/features/filters";
 import { useStartingUnit } from "@/features/units/api";
 import { formatMoney, formatMonth, formatNumber } from "@/lib/format";
 import { formatCents, sumCents } from "@/lib/money";

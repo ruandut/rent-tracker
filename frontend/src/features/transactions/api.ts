@@ -1,9 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
 
 import { api } from "@/lib/api";
-import { useList } from "@/lib/queries";
+import { useList, useRemove, useSave } from "@/lib/queries";
 
-import type { Transaction } from "./types";
+import type { Transaction, TransactionBody } from "./types";
 
 const TRANSACTIONS = "transactions";
 
@@ -23,3 +23,6 @@ export const useTransactionsBetween = (
     queryFn: () => api<Transaction[]>(`/api/transactions/?${query}`),
   });
 };
+
+export const useSaveTransaction = () => useSave<TransactionBody>(TRANSACTIONS, "Transaction");
+export const useRemoveTransaction = () => useRemove(TRANSACTIONS, "Transaction");

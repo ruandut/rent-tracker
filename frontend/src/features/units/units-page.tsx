@@ -1,12 +1,12 @@
 import { Plus } from "lucide-react";
 import { useState } from "react";
 
-import { FilterBar } from "@/components/filter-bar";
 import { Money } from "@/components/money";
 import { EmptyState, flexCell, ListState, ListTable, Page } from "@/components/page";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { FilterBar } from "@/features/filters";
 import { RentCell, RentDialog } from "@/features/rent";
 import { useRentSchedules } from "@/features/rent/api";
 

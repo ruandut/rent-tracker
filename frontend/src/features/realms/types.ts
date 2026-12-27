@@ -41,3 +41,5 @@ export type Me = {
   /** The release running, and the commit its image was built from (null when run locally). */
   app: { version: string; commit: string | null };
 };
+
+export const ROLES: Record<RealmRole, string> = { admin: "Admin", member: "Member" };

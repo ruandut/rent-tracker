@@ -1,13 +1,13 @@
 import { Plus } from "lucide-react";
 import { useState } from "react";
 
-import { FilterBar } from "@/components/filter-bar";
 import { LabelOptions, NativeSelect } from "@/components/form";
 import { EmptyState, flexCell, ListState, ListTable, Page, Stat } from "@/components/page";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { BillBadge, useOpenBill } from "@/features/bills";
+import { FilterBar } from "@/features/filters";
 import { useStartingUnit } from "@/features/units/api";
 import { formatMoney, formatMonth } from "@/lib/format";
 import { formatCents, sumCents, toCents } from "@/lib/money";

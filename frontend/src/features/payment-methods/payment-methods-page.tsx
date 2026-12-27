@@ -1,9 +1,9 @@
 import { Banknote, CreditCard, Landmark, PiggyBank, Plus, Wallet } from "lucide-react";
 
-import { FilterBar } from "@/components/filter-bar";
 import { EmptyState, ListState, Page } from "@/components/page";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { FilterBar } from "@/features/filters";
 import { formatMoney } from "@/lib/format";
 import { cn } from "@/lib/utils";
 

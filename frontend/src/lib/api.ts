@@ -112,6 +112,3 @@ export async function publicApi<T>(path: string, body?: object): Promise<T> {
   if (!res.ok) throw new ApiError(res.status, data);
   return data as T;
 }
-
-export * from "@/lib/queries";
-export * from "@/features/realms/me";

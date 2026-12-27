@@ -2,11 +2,11 @@ import { Link } from "@tanstack/react-router";
 import { LayoutTemplate, Plus } from "lucide-react";
 import { useState } from "react";
 
-import { FilterBar } from "@/components/filter-bar";
 import { EmptyState, ListState, Page, Stat } from "@/components/page";
 import { Button } from "@/components/ui/button";
 import { type Views, ViewSelect } from "@/components/view-select";
 import { useOpenBill } from "@/features/bills";
+import { FilterBar } from "@/features/filters";
 import { formatCount, today } from "@/lib/format";
 import { formatCents, sumCents } from "@/lib/money";
 

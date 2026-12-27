@@ -1,10 +1,10 @@
 import { Plus } from "lucide-react";
 
-import { FilterBar } from "@/components/filter-bar";
 import { Money } from "@/components/money";
 import { EmptyState, flexCell, ListState, ListTable, Page } from "@/components/page";
 import { Button } from "@/components/ui/button";
 import { TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { FilterBar } from "@/features/filters";
 
 import { useBeneficiaries } from "./api";
 import { BeneficiaryDialog, useBeneficiaryDialog } from "./beneficiary-dialog";

@@ -2,10 +2,10 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { FileUp, Plus } from "lucide-react";
 import { useRef, useState } from "react";
 
-import { FilterBar } from "@/components/filter-bar";
 import { EmptyState, ListState, Page, Stat } from "@/components/page";
 import { Button } from "@/components/ui/button";
 import { type Views, ViewSelect } from "@/components/view-select";
+import { FilterBar } from "@/features/filters";
 import { formatCount, formatNumber } from "@/lib/format";
 import { formatCents, sumCents } from "@/lib/money";
 

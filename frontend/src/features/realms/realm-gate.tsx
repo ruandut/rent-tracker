@@ -6,8 +6,8 @@ import { EmptyState, TableSkeleton } from "@/components/page";
 import { Button } from "@/components/ui/button";
 import { useRealm } from "@/stores/realm";
 
-import { useMe } from "./me";
-import { enterRealm } from "./use-realms";
+import { useMe } from "./api";
+import { enterRealm } from "./enter-realm";
 
 /**
  * Settles which realm this tab works in before any realm data loads, and shows the way in when

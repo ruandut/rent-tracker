@@ -1,7 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
-import { api } from "@/lib/api";
+import { api, send } from "@/lib/api";
 import { createCredential, keyError, type KeyOptions } from "@/lib/webauthn";
+
+import type { Codes, MfaOverview, SecurityKey } from "./types";
 
 /**
  * Two-factor sign-in for the signed-in person, from django-foundation's foundation.mfa under
@@ -9,26 +11,12 @@ import { createCredential, keyError, type KeyOptions } from "@/lib/webauthn";
  */
 const MFA = "/api/auth/mfa/";
 
-type Factor = { id: number; created_at: string; last_used_at: string | null };
-export type SecurityKey = Factor & { name: string };
-
-export type MfaOverview = {
-  /** Signing in asks for a second factor: an app or at least one key. */
-  enabled: boolean;
-  totp: Factor | null;
-  keys: SecurityKey[];
-  recovery_codes: { left: number; total: number } | null;
-};
-
-/** Recovery codes come back only from the change that made them: show them then, once. */
-type Codes = { recovery_codes: string[] | null };
-
 export function useMfa() {
   return useQuery({ queryKey: ["mfa"], queryFn: () => api<MfaOverview>(MFA) });
 }
 
-const post = <T>(path: string, body?: object, method = "POST") =>
-  api<T>(MFA + path, { method, body: body && JSON.stringify(body) });
+const mfa = <T>(method: "POST" | "PATCH" | "DELETE", path: string, body?: object) =>
+  send<T>(method, MFA + path, body);
 
 function useMfaMutation<V, T>(fn: (vars: V) => Promise<T>) {
   const queryClient = useQueryClient();
@@ -46,7 +34,7 @@ function useMfaMutation<V, T>(fn: (vars: V) => Promise<T>) {
 export const useStartApp = () =>
   useQuery({
     queryKey: ["mfa-app-setup"],
-    queryFn: () => post<{ secret: string; url: string; svg: string }>("totp/setup/"),
+    queryFn: () => mfa<{ secret: string; url: string; svg: string }>("POST", "totp/setup/"),
     staleTime: Infinity,
     gcTime: 0,
     retry: false,
@@ -54,33 +42,33 @@ export const useStartApp = () =>
   });
 
 export const useActivateApp = () =>
-  useMfaMutation((vars: { code: string; password: string }) => post<Codes>("totp/", vars));
+  useMfaMutation((vars: { code: string; password: string }) => mfa<Codes>("POST", "totp/", vars));
 
 export const useRemoveApp = () =>
-  useMfaMutation((password: string) => post<null>("totp/", { password }, "DELETE"));
+  useMfaMutation((password: string) => mfa<null>("DELETE", "totp/", { password }));
 
 /** Asks the browser for a new key or passkey, then saves it under `name`. */
 export const useAddKey = () =>
   useMfaMutation(async (vars: { name: string; password: string }) => {
-    const options = await post<KeyOptions>("keys/options/");
+    const options = await mfa<KeyOptions>("POST", "keys/options/");
     let credential: object;
     try {
       credential = await createCredential(options);
     } catch (error) {
       throw new Error(keyError(error));
     }
-    return post<Codes & { id: number }>("keys/", { ...vars, credential });
+    return mfa<Codes & { id: number }>("POST", "keys/", { ...vars, credential });
   });
 
 export const useRenameKey = () =>
   useMfaMutation((vars: { id: number; name: string }) =>
-    post<SecurityKey>(`keys/${vars.id}/`, { name: vars.name }, "PATCH"),
+    mfa<SecurityKey>("PATCH", `keys/${vars.id}/`, { name: vars.name }),
   );
 
 export const useRemoveKey = () =>
   useMfaMutation((vars: { id: number; password: string }) =>
-    post<null>(`keys/${vars.id}/`, { password: vars.password }, "DELETE"),
+    mfa<null>("DELETE", `keys/${vars.id}/`, { password: vars.password }),
   );
 
 export const useNewRecoveryCodes = () =>
-  useMfaMutation((password: string) => post<Codes>("recovery-codes/", { password }));
+  useMfaMutation((password: string) => mfa<Codes>("POST", "recovery-codes/", { password }));
