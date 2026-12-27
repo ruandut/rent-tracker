@@ -70,3 +70,43 @@ export type WaitingShare = {
   total: number;
   goes_on: string | null;
 };
+
+export type CustomLine = {
+  description: string;
+  quantity: string;
+  unit_price: string;
+  vat_rate: string;
+};
+
+export type CustomInvoiceForm = {
+  /** A unit's id, or "other" for someone who isn't a unit. */
+  for: string;
+  party_name: string;
+  party_email: string;
+  party_address: string;
+  template: string;
+  month: string;
+  issued_on: string;
+  due_on: string;
+  notes: string;
+  lines: CustomLine[];
+};
+
+/** The form as the API takes it. */
+export type CustomInvoiceBody = Omit<
+  CustomInvoiceForm,
+  "for" | "template" | "month" | "due_on" | "lines"
+> & {
+  rental_unit: number | null;
+  template: number | null;
+  period: string;
+  due_on: string | null;
+  lines: (Omit<CustomLine, "vat_rate"> & { vat_rate: number })[];
+};
+
+export type RentInvoiceBody = {
+  amount: string;
+  description: string;
+  due_on: string | null;
+  notes: string;
+};

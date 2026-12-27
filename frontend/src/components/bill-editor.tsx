@@ -17,7 +17,6 @@ import {
 import { type FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 
-import { BillInvoices } from "@/components/bill-invoices";
 import { BillPayments } from "@/components/bill-payments";
 import {
   ChooseOption,
@@ -51,6 +50,7 @@ import {
   type TemplateSection,
 } from "@/features/bill-templates/types";
 import { parseBillAmount } from "@/features/bills/amounts";
+import { BillInvoices } from "@/features/bills/bill-invoices";
 import type {
   Bill,
   BillLayout,
