@@ -150,7 +150,13 @@ both rulesets, in every repository that follows this flow: nothing in the repo e
   as `apps/bills/signals.py` does.
 - Admin classes for realm rows extend `TenantAdmin` (`apps/realms/admin.py`), and save and delete
   through the same methods as the app.
-- `apps/invoices` works this way: copy it. The other apps move over one at a time, bills next.
+- Rows another row produces (a bill's invoices, readings and charges) are view-only in the admin
+  (`ViewOnlyAdmin`) or refuse edits on the model.
+- Templates with one default per realm extend `RealmTemplate` (`apps/realms/models.py`).
+- `apps/core/test_architecture.py` checks what it can of this. If it fails, move the code; don't
+  loosen the test.
+- Months, money and id query parameters go through `apps/core/dates.py`, `money.py` and
+  `filters.py` (`id_param`), not a new copy.
 
 ## Frontend
 
