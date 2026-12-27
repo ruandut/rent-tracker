@@ -127,7 +127,7 @@ class InvoiceSerializer(RealmScopedSerializer):
 class PaySerializer(RealmScopedSerializer):
     """Marks an invoice paid: when, and optionally the ledger transaction that paid it."""
 
-    paid_on = serializers.DateField(default=timezone.localdate)
+    paid_on = serializers.DateField(default=lambda: timezone.localdate())
     transaction = serializers.PrimaryKeyRelatedField(
         queryset=Transaction.objects.all(), required=False, allow_null=True
     )

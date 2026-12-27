@@ -7,7 +7,7 @@ import pytest
 from django.contrib.auth import get_user_model
 from django.core.files.uploadedfile import SimpleUploadedFile
 
-from apps.bills.models import Bill, BillTemplate, Meter
+from apps.bills.models import Bill, BillPayment, BillTemplate, Meter
 from apps.bills.test_pdf_reader import STATEMENT, bill_pdf
 from apps.invoices.models import CombinedShare, Invoice, InvoiceTemplate, RentSchedule
 from apps.invoices.rent import make_rent_invoice
@@ -194,6 +194,51 @@ def test_invoices_cannot_be_paid_with_other_realms_transactions(api, realm, thei
     res = api.post(f"/api/invoices/{mine.id}/pay/", {"transaction": theirs["transactions"].id})
     assert res.status_code == 400
     assert "transaction" in res.json()
+
+
+def test_at_0019_14_bill_payments_stay_in_their_realm(api, realm, mine, theirs):
+    bill = theirs["bills"]
+    paid = Transaction.objects.create(
+        realm=theirs["realm"],
+        kind="expense",
+        amount=Decimal("20"),
+        date=date(2026, 10, 5),
+        payment_method=theirs["payment-methods"],
+    )
+    link = BillPayment.objects.create(
+        realm=theirs["realm"], bill=bill, transaction=paid, amount=Decimal("20")
+    )
+    my_tx = Transaction.objects.create(
+        realm=realm,
+        kind="expense",
+        amount=Decimal("30"),
+        date=date(2026, 10, 5),
+        payment_method=mine["bank"],
+    )
+    my_bill = Bill.objects.create(
+        realm=realm, period=date(2026, 10, 1), account_number="77", amount_due=Decimal("50")
+    )
+
+    def body(tx):
+        return {"payments": [{"transaction": tx.id}]}
+
+    url = f"/api/bills/{bill.id}"
+    assert api.get(f"{url}/payments/").status_code == 404
+    assert api.post(f"{url}/payments/", body(my_tx), format="json").status_code == 404
+    assert api.delete(f"{url}/payments/{link.id}/").status_code == 404
+    assert api.post(f"{url}/settle/").status_code == 404
+    assert api.post(f"{url}/unsettle/").status_code == 404
+    assert api.get("/api/bills/", {"transaction": paid.id}).json() == []
+
+    # Nor can their payment, or a link of theirs, be reached through my own bill.
+    mine_url = f"/api/bills/{my_bill.id}/payments/"
+    assert [row["id"] for row in api.get(mine_url).json()] == [my_tx.id]
+    assert api.post(mine_url, body(paid), format="json").status_code == 400
+    assert api.delete(f"{mine_url}{link.id}/").status_code == 404
+
+    bill.refresh_from_db()
+    assert bill.settled_on is None
+    assert list(BillPayment.objects.all()) == [link]
 
 
 def test_bill_attachment_of_other_realm_is_not_found(api, theirs):

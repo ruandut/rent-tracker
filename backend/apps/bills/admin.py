@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from .models import Bill, BillLine, BillTemplate, BillUnit, Meter
+from .models import Bill, BillLine, BillPayment, BillTemplate, BillUnit, Meter
 
 
 class BillUnitInline(admin.TabularInline):
@@ -24,8 +24,14 @@ class MeterAdmin(admin.ModelAdmin):
 
 @admin.register(Bill)
 class BillAdmin(admin.ModelAdmin):
-    list_display = ["period", "account_number", "invoice_number", "stated_total"]
+    list_display = ["period", "account_number", "invoice_number", "stated_total", "settled_on"]
     inlines = [BillUnitInline]
+
+
+@admin.register(BillPayment)
+class BillPaymentAdmin(admin.ModelAdmin):
+    list_display = ["bill", "transaction", "amount", "realm"]
+    raw_id_fields = ["bill", "transaction"]
 
 
 @admin.register(BillUnit)

@@ -3,9 +3,10 @@ from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
 from django.core.validators import FileExtensionValidator
+from django.utils import timezone
 from rest_framework import serializers
 
-from apps.ledger.models import RentalUnit
+from apps.ledger.models import RentalUnit, Transaction
 from apps.realms.access import RealmScopedSerializer
 
 from .allocation import DEFAULT, TARGETS, UNIT
@@ -15,6 +16,7 @@ from .models import (
     ZERO,
     Bill,
     BillLine,
+    BillPayment,
     BillTemplate,
     BillUnit,
     Destination,
@@ -236,13 +238,62 @@ class BillUnitSerializer(RealmScopedSerializer):
         return sum((line.total for line in share.lines.all()), ZERO)
 
 
+class BillPaymentSerializer(serializers.ModelSerializer):
+    """A ledger payment's part in paying a bill. Read only; see BillViewSet.payments."""
+
+    date = serializers.DateField(source="transaction.date")
+    description = serializers.CharField(source="transaction.description")
+    payment_method_name = serializers.CharField(source="transaction.payment_method.name")
+
+    class Meta:
+        model = BillPayment
+        fields = ["id", "transaction", "amount", "date", "description", "payment_method_name"]
+        read_only_fields = fields
+
+
+class LinkPaymentSerializer(RealmScopedSerializer):
+    transaction = serializers.PrimaryKeyRelatedField(queryset=Transaction.objects.all())
+    amount = serializers.DecimalField(
+        max_digits=12, decimal_places=2, min_value=Decimal("0.01"), required=False, allow_null=True
+    )
+
+    class Meta:
+        model = BillPayment
+        fields = ["transaction", "amount"]
+
+
+class LinkPaymentsSerializer(serializers.Serializer):
+    payments = LinkPaymentSerializer(many=True, allow_empty=False)
+
+    def validate_payments(self, payments):
+        if len({row["transaction"].pk for row in payments}) != len(payments):
+            raise serializers.ValidationError("Choose each payment only once.")
+        return payments
+
+
+class OfferedPaymentSerializer(serializers.ModelSerializer):
+    """An outgoing payment that could be linked to a bill, and how much of it is left."""
+
+    left = serializers.DecimalField(max_digits=14, decimal_places=2)
+    payment_method_name = serializers.CharField(source="payment_method.name")
+
+    class Meta:
+        model = Transaction
+        fields = ["id", "date", "amount", "left", "description", "payment_method_name"]
+
+
+class SettleSerializer(serializers.Serializer):
+    settled_on = serializers.DateField(default=lambda: timezone.localdate())
+
+
 class BillSummarySerializer(RealmScopedSerializer):
     """A bill without its lines or raw content: what the list screen needs.
 
     The totals and services are the month's charges, comparable with `stated_total`. Journals
     (balances moved onto the account, deposits) are counted apart, in `journals`; with them the
     bill comes to `amount_due`. With `unit` in the context, the money covers only that unit's
-    share.
+    share, except what the municipality is owed (`amount_to_pay` and the rest), which is always
+    the whole bill's.
     """
 
     template_name = serializers.SerializerMethodField()
@@ -252,6 +303,11 @@ class BillSummarySerializer(RealmScopedSerializer):
     total = serializers.SerializerMethodField()
     services = serializers.SerializerMethodField()
     units = serializers.SerializerMethodField()
+    amount_to_pay = serializers.DecimalField(max_digits=14, decimal_places=2, read_only=True)
+    amount_paid = serializers.DecimalField(max_digits=14, decimal_places=2, read_only=True)
+    amount_owed = serializers.DecimalField(max_digits=14, decimal_places=2, read_only=True)
+    status = serializers.CharField(read_only=True)
+    payments = BillPaymentSerializer(many=True, read_only=True)
 
     class Meta:
         model = Bill
@@ -273,7 +329,14 @@ class BillSummarySerializer(RealmScopedSerializer):
             "total",
             "services",
             "units",
+            "amount_to_pay",
+            "amount_paid",
+            "amount_owed",
+            "settled_on",
+            "status",
+            "payments",
         ]
+        read_only_fields = ["settled_on"]
 
     def get_template_name(self, bill) -> str:
         return bill.layout.get("name", "")
@@ -352,7 +415,7 @@ class BillSerializer(BillSummarySerializer):
             "notes",
             "attachment",
         ]
-        read_only_fields = ["layout"]
+        read_only_fields = [*BillSummarySerializer.Meta.read_only_fields, "layout"]
         extra_kwargs = {"template": {"required": True, "allow_null": False}}
 
     def to_internal_value(self, data):

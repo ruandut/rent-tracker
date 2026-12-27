@@ -206,6 +206,26 @@ export type BillService = {
   destination: Destination;
 };
 
+/** A ledger payment's part in paying a municipal bill. */
+export type BillPayment = {
+  id: Id;
+  transaction: Id;
+  amount: number;
+  date: string;
+  description: string;
+  payment_method_name: string;
+};
+
+/** An outgoing payment that could be linked to a bill, with how much of it is left to link. */
+export type OfferedPayment = {
+  id: Id;
+  date: string;
+  amount: number;
+  left: number;
+  description: string;
+  payment_method_name: string;
+};
+
 export type BillSummary = {
   id: Id;
   template: Id | null;
@@ -225,6 +245,14 @@ export type BillSummary = {
   total: number;
   services: Record<string, BillService>;
   units: Pick<BillShare, "rental_unit" | "owner" | "rental_unit_name" | "total">[];
+  /** What the municipality is owed: always the whole bill's, whatever the unit filter. */
+  amount_to_pay: number;
+  amount_paid: number;
+  amount_owed: number;
+  /** Set only when it was marked settled by hand. */
+  settled_on: string | null;
+  status: "settled" | "part_paid" | "unsettled";
+  payments: BillPayment[];
 };
 
 export type Bill = Omit<BillSummary, "units"> & {
