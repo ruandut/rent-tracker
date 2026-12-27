@@ -1,6 +1,5 @@
 import { Check } from "lucide-react";
 
-import { PaymentBills } from "@/components/bill-payments";
 import { CrudDialog, useCrudDialog } from "@/components/crud-dialog";
 import {
   ChooseOption,
@@ -14,6 +13,7 @@ import {
 } from "@/components/form";
 import { colorClass } from "@/components/tag-pill";
 import type { Beneficiary } from "@/features/beneficiaries/types";
+import { PaymentBills } from "@/features/bills";
 import type { PaymentMethod } from "@/features/payment-methods/types";
 import type { Tag } from "@/features/tags/types";
 import type { RentalUnit } from "@/features/units/types";

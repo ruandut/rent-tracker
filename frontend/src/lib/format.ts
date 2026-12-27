@@ -46,3 +46,7 @@ export const monthStart = (month: string) => `${month}-01`;
 
 export const today = () => toIso(new Date());
 export const thisMonth = () => today().slice(0, 7);
+
+/** "1 bill", "3 bills". */
+export const formatCount = (count: number, noun: string) =>
+  `${count} ${count === 1 ? noun : `${noun}s`}`;

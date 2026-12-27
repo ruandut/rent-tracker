@@ -93,6 +93,13 @@ export async function apiBlob(path: string): Promise<Blob> {
 export const send = <T>(method: "POST" | "PATCH" | "DELETE", path: string, body?: object) =>
   api<T>(path, { method, body: body && JSON.stringify(body) });
 
+/** Sends files, and plain fields with them, as a form. */
+export function upload<T>(path: string, fields: Record<string, string | Blob>) {
+  const body = new FormData();
+  for (const [name, value] of Object.entries(fields)) body.append(name, value);
+  return api<T>(path, { method: "POST", body });
+}
+
 /** Public JSON: these calls must not carry an old session's token. */
 export async function publicApi<T>(path: string, body?: object): Promise<T> {
   const res = await fetch(path, {

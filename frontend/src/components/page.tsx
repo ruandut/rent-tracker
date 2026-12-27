@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table } from "@/components/ui/table";
+import { ApiError } from "@/lib/api";
 import { cn } from "@/lib/utils";
 
 /** A screen's body. The header above it shows the route's name; `filters` is for the filter bar. */
@@ -68,6 +69,22 @@ export function ListState<T>({
   if (rows) return empty;
   if (query.error) return <EmptyState title="Couldn't load this">{query.error.message}</EmptyState>;
   return <TableSkeleton rows={skeletonRows} />;
+}
+
+/** Where a page about one record would be, while it loads or when it can't be shown. */
+export function RecordState({ query, missing }: { query: Loaded; missing: string }) {
+  const gone = query.error instanceof ApiError && query.error.status === 404;
+  return (
+    <div className="p-4 md:p-6">
+      {query.error ? (
+        <EmptyState title={gone ? missing : "Couldn't load this"}>
+          {!gone && query.error.message}
+        </EmptyState>
+      ) : (
+        <TableSkeleton />
+      )}
+    </div>
+  );
 }
 
 export function EmptyState({ title, children }: { title: string; children?: ReactNode }) {

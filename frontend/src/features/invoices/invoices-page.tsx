@@ -3,11 +3,11 @@ import { LayoutTemplate, Plus } from "lucide-react";
 import { useState } from "react";
 
 import { FilterBar } from "@/components/filter-bar";
-import { NativeSelect } from "@/components/form";
 import { EmptyState, ListState, Page, Stat } from "@/components/page";
 import { Button } from "@/components/ui/button";
+import { type Views, ViewSelect } from "@/components/view-select";
 import { useOpenBill } from "@/features/bills";
-import { today } from "@/lib/format";
+import { formatCount, today } from "@/lib/format";
 import { formatCents, sumCents } from "@/lib/money";
 
 import { useInvoices } from "./api";
@@ -18,7 +18,7 @@ import { RentInvoiceDialog } from "./rent-invoice-dialog";
 import type { Invoice } from "./types";
 
 /** Which invoices the table shows. The stats always cover the whole date range. */
-const SHOW: Record<string, { label: string; keep: (row: Invoice) => boolean }> = {
+const SHOW: Views<Invoice> = {
   all: { label: "All invoices", keep: () => true },
   unpaid: { label: "Unpaid", keep: (row) => !row.paid_on },
   paid: { label: "Paid", keep: (row) => !!row.paid_on },
@@ -27,8 +27,6 @@ const SHOW: Record<string, { label: string; keep: (row: Invoice) => boolean }> =
   custom: { label: "Other", keep: (row) => row.kind === "custom" },
   owner: { label: "The owner's", keep: (row) => row.owner },
 };
-
-const plural = (count: number) => `${count} ${count === 1 ? "invoice" : "invoices"}`;
 
 export function InvoicesPage() {
   const [show, setShow] = useState("all");
@@ -72,34 +70,23 @@ export function InvoicesPage() {
           label="Still unpaid"
           value={formatCents(sumCents(unpaid, (row) => row.total))}
           tone={unpaid.length ? "out" : undefined}
-          hint={plural(unpaid.length)}
+          hint={formatCount(unpaid.length, "invoice")}
         />
         <Stat
           label="Overdue"
           value={formatCents(sumCents(overdue, (row) => row.total))}
           tone={overdue.length ? "out" : undefined}
-          hint={plural(overdue.length)}
+          hint={formatCount(overdue.length, "invoice")}
         />
         <Stat
           label="Paid"
           value={formatCents(sumCents(paid, (row) => row.total))}
           tone="in"
-          hint={plural(paid.length)}
+          hint={formatCount(paid.length, "invoice")}
         />
       </div>
 
-      <NativeSelect
-        aria-label="Show"
-        className="w-auto justify-self-start"
-        value={show}
-        onChange={(e) => setShow(e.target.value)}
-      >
-        {Object.entries(SHOW).map(([value, { label }]) => (
-          <option key={value} value={value}>
-            {label}
-          </option>
-        ))}
-      </NativeSelect>
+      <ViewSelect views={SHOW} value={show} onChange={setShow} />
 
       <ListState
         query={query}
