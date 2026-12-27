@@ -2,11 +2,17 @@ import { createFileRoute } from "@tanstack/react-router";
 import { Plus } from "lucide-react";
 
 import { CrudDialog, useCrudDialog } from "@/components/crud-dialog";
-import { Field, NativeSelect } from "@/components/form";
+import {
+  CheckField,
+  ChooseOption,
+  LabelOptions,
+  SelectField,
+  TextAreaField,
+  TextField,
+} from "@/components/form";
 import { EmptyState, flexCell, Page, TableSkeleton } from "@/components/page";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import {
   Table,
   TableBody,
@@ -15,9 +21,8 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { Textarea } from "@/components/ui/textarea";
-import { useAll, useRemove, useSave } from "@/lib/api";
-import { METER_KINDS, type Meter, type MeterKind, type RentalUnit } from "@/lib/types";
+import { useAll, useRemove, useSave } from "@/lib/queries";
+import { type Meter, METER_KINDS, type MeterKind, type RentalUnit } from "@/lib/types";
 
 export const Route = createFileRoute("/_app/meters/")({
   staticData: { title: "Meters" },
@@ -123,80 +128,63 @@ function MetersPage() {
         onDelete={editing ? () => remove.mutate(editing.id) : undefined}
         deleteLabel={editing ? `meter ${editing.number}` : undefined}
       >
-        <Field label="Meter number" htmlFor="m-number">
-          <Input
-            id="m-number"
-            required
-            value={form.number}
-            onChange={(e) => set("number", e.target.value.trim())}
-          />
-        </Field>
+        <TextField
+          id="m-number"
+          label="Meter number"
+          required
+          value={form.number}
+          onChange={(value) => set("number", value.trim())}
+        />
         <div className="grid gap-3 sm:grid-cols-2">
-          <Field label="Kind" htmlFor="m-kind">
-            <NativeSelect
-              id="m-kind"
-              value={form.kind}
-              onChange={(e) => set("kind", e.target.value as MeterKind)}
-            >
-              {Object.entries(METER_KINDS).map(([value, label]) => (
-                <option key={value} value={value}>
-                  {label}
+          <SelectField
+            id="m-kind"
+            label="Kind"
+            value={form.kind}
+            onChange={(value) => set("kind", value as MeterKind)}
+          >
+            <LabelOptions labels={METER_KINDS} />
+          </SelectField>
+          <SelectField
+            id="m-unit"
+            label="Rental unit"
+            required
+            value={form.rental_unit}
+            onChange={(value) => set("rental_unit", value)}
+          >
+            <ChooseOption />
+            {units.data
+              ?.filter((unit) => unit.is_active || String(unit.id) === form.rental_unit)
+              .map((unit) => (
+                <option key={unit.id} value={unit.id}>
+                  {unit.name}
                 </option>
               ))}
-            </NativeSelect>
-          </Field>
-          <Field label="Rental unit" htmlFor="m-unit">
-            <NativeSelect
-              id="m-unit"
-              required
-              value={form.rental_unit}
-              onChange={(e) => set("rental_unit", e.target.value)}
-            >
-              <option value="" disabled>
-                Choose…
-              </option>
-              {units.data
-                ?.filter((unit) => unit.is_active || String(unit.id) === form.rental_unit)
-                .map((unit) => (
-                  <option key={unit.id} value={unit.id}>
-                    {unit.name}
-                  </option>
-                ))}
-            </NativeSelect>
-          </Field>
-          <Field label="Connection size" htmlFor="m-connection">
-            <Input
-              id="m-connection"
-              placeholder="20 Amps"
-              value={form.connection}
-              onChange={(e) => set("connection", e.target.value)}
-            />
-          </Field>
-          <Field label="Tariff" htmlFor="m-tariff">
-            <Input
-              id="m-tariff"
-              value={form.tariff}
-              onChange={(e) => set("tariff", e.target.value)}
-            />
-          </Field>
+          </SelectField>
+          <TextField
+            id="m-connection"
+            label="Connection size"
+            placeholder="20 Amps"
+            value={form.connection}
+            onChange={(value) => set("connection", value)}
+          />
+          <TextField
+            id="m-tariff"
+            label="Tariff"
+            value={form.tariff}
+            onChange={(value) => set("tariff", value)}
+          />
         </div>
-        <label className="flex items-center gap-2 text-sm">
-          <input
-            type="checkbox"
-            className="size-4 accent-primary"
-            checked={form.prepaid}
-            onChange={(e) => set("prepaid", e.target.checked)}
-          />
-          Prepaid
-        </label>
-        <Field label="Notes" htmlFor="m-notes">
-          <Textarea
-            id="m-notes"
-            rows={2}
-            value={form.notes}
-            onChange={(e) => set("notes", e.target.value)}
-          />
-        </Field>
+        <CheckField
+          label="Prepaid"
+          checked={form.prepaid}
+          onChange={(value) => set("prepaid", value)}
+        />
+        <TextAreaField
+          id="m-notes"
+          label="Notes"
+          value={form.notes}
+          onChange={(value) => set("notes", value)}
+        />
       </CrudDialog>
     </Page>
   );

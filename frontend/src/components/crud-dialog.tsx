@@ -1,27 +1,12 @@
 import { Trash2 } from "lucide-react";
-import { useState, type FormEvent, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
+import { ConfirmDialog } from "@/components/confirm-dialog";
+import { FormDialog } from "@/components/form-dialog";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import type { Saving } from "@/lib/queries";
 
-/** The add/edit dialog every CRUD screen uses: a form, Save, and (when editing) Delete. */
+/** The add/edit dialog: a form, Save, and (when there's something to delete) Delete. */
 export function CrudDialog({
   open,
   onOpenChange,
@@ -31,10 +16,10 @@ export function CrudDialog({
   saving,
   error,
   onDelete,
-  deleteLabel,
+  deleteLabel = "this item",
   children,
 }: {
-  open: boolean;
+  open?: boolean;
   onOpenChange: (open: boolean) => void;
   title: string;
   description?: string;
@@ -46,69 +31,49 @@ export function CrudDialog({
   children: ReactNode;
 }) {
   const [confirming, setConfirming] = useState(false);
-  const submit = (e: FormEvent) => {
-    e.preventDefault();
-    onSubmit();
-  };
-
   return (
     <>
-      <Dialog open={open} onOpenChange={onOpenChange}>
-        <DialogContent className="max-h-[90svh] overflow-y-auto sm:max-w-lg">
-          <DialogHeader>
-            <DialogTitle>{title}</DialogTitle>
-            {description && <DialogDescription>{description}</DialogDescription>}
-          </DialogHeader>
-          <form id="crud-form" className="grid gap-4" onSubmit={submit}>
-            {children}
-            {error && <p className="text-sm text-destructive">{error}</p>}
-          </form>
-          <DialogFooter className="gap-2 sm:justify-between">
-            {onDelete ? (
-              <Button type="button" variant="destructive" onClick={() => setConfirming(true)}>
-                <Trash2 /> Delete
-              </Button>
-            ) : (
-              <span />
-            )}
-            <div className="flex gap-2">
-              <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
-                Cancel
-              </Button>
-              <Button type="submit" form="crud-form" disabled={saving}>
-                {saving ? "Saving…" : "Save"}
-              </Button>
-            </div>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-      <AlertDialog open={confirming} onOpenChange={setConfirming}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Delete {deleteLabel ?? "this item"}?</AlertDialogTitle>
-            <AlertDialogDescription>This can't be undone.</AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction
-              variant="destructive"
-              onClick={() => {
-                onDelete?.();
-                onOpenChange(false);
-              }}
-            >
-              Delete
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <FormDialog
+        open={open}
+        onOpenChange={onOpenChange}
+        className="sm:max-w-lg"
+        title={title}
+        description={description}
+        submit={saving ? "Saving…" : "Save"}
+        pending={saving}
+        error={error}
+        onSubmit={onSubmit}
+        footer={
+          onDelete ? (
+            <Button type="button" variant="destructive" onClick={() => setConfirming(true)}>
+              <Trash2 /> Delete
+            </Button>
+          ) : (
+            <span />
+          )
+        }
+      >
+        {children}
+      </FormDialog>
+      <ConfirmDialog
+        open={confirming}
+        onOpenChange={setConfirming}
+        title={`Delete ${deleteLabel}?`}
+        action="Delete"
+        onConfirm={() => {
+          onDelete?.();
+          onOpenChange(false);
+        }}
+      >
+        This can't be undone.
+      </ConfirmDialog>
     </>
   );
 }
 
 /**
- * Dialog state for a CRUD screen: which record is open (null = new) and its form values.
- * `toForm` turns a record (or nothing) into the editable form shape.
+ * Dialog state for a screen that adds and edits records: which record is open (null = new) and
+ * its form values. `toForm` turns a record (or nothing) into the editable form shape.
  */
 export function useCrudDialog<Row extends { id: number }, Form>(toForm: (row?: Row) => Form) {
   const [open, setOpen] = useState(false);
@@ -120,7 +85,6 @@ export function useCrudDialog<Row extends { id: number }, Form>(toForm: (row?: R
     editing,
     form,
     set: <K extends keyof Form>(key: K, value: Form[K]) => setForm((f) => ({ ...f, [key]: value })),
-    setForm,
     openNew: (overrides: Partial<Form> = {}) => {
       setEditing(null);
       setForm({ ...toForm(), ...overrides });
@@ -132,4 +96,64 @@ export function useCrudDialog<Row extends { id: number }, Form>(toForm: (row?: R
       setOpen(true);
     },
   };
+}
+
+export type CrudDialogState<Row extends { id: number }, Form> = ReturnType<
+  typeof useCrudDialog<Row, Form>
+>;
+
+type SaveMutation<Body> = {
+  mutate: (body: Saving<Body>, options: { onSuccess: () => void }) => void;
+  isPending: boolean;
+  error: Error | null;
+  reset: () => void;
+};
+
+/** The dialog for `useCrudDialog`, wired to the hooks that save and delete its record. */
+export function RecordDialog<Row extends { id: number }, Form, Body>({
+  dialog,
+  save,
+  remove,
+  toBody,
+  title,
+  description,
+  canDelete = () => true,
+  deleteLabel,
+  children,
+}: {
+  dialog: CrudDialogState<Row, Form>;
+  save: SaveMutation<Body>;
+  remove: { mutate: (id: number) => void };
+  /** What the API takes, from the form. */
+  toBody: (form: Form) => Body;
+  title: string;
+  description?: string;
+  canDelete?: (row: Row) => boolean;
+  deleteLabel?: string;
+  children: ReactNode;
+}) {
+  const { editing } = dialog;
+  return (
+    <CrudDialog
+      open={dialog.open}
+      onOpenChange={(open) => {
+        dialog.setOpen(open);
+        if (!open) save.reset();
+      }}
+      title={title}
+      description={description}
+      onSubmit={() =>
+        save.mutate(
+          { ...toBody(dialog.form), id: editing?.id },
+          { onSuccess: () => dialog.setOpen(false) },
+        )
+      }
+      saving={save.isPending}
+      error={save.error?.message}
+      onDelete={editing && canDelete(editing) ? () => remove.mutate(editing.id) : undefined}
+      deleteLabel={deleteLabel}
+    >
+      {children}
+    </CrudDialog>
+  );
 }

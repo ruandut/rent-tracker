@@ -1,13 +1,20 @@
 import { Check } from "lucide-react";
 
 import { PaymentBills } from "@/components/bill-payments";
-import { CrudDialog, type useCrudDialog } from "@/components/crud-dialog";
-import { Field, idOrNull, NativeSelect } from "@/components/form";
+import { CrudDialog, useCrudDialog } from "@/components/crud-dialog";
+import {
+  ChooseOption,
+  Field,
+  idOrNull,
+  NativeSelect,
+  RecordOptions,
+  SelectField,
+  TextAreaField,
+  TextField,
+} from "@/components/form";
 import { colorClass } from "@/components/tag-pill";
-import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
-import { useAll, useRemove, useSave } from "@/lib/api";
 import { today } from "@/lib/format";
+import { useAll, useRemove, useSave } from "@/lib/queries";
 import type {
   Beneficiary,
   PaymentMethod,
@@ -80,9 +87,7 @@ function AccountSelect({
 }) {
   return (
     <NativeSelect id={id} required value={value} onChange={(e) => onChange(e.target.value)}>
-      <option value="" disabled>
-        Choose…
-      </option>
+      <ChooseOption />
       {methods
         ?.filter((m) => (m.is_active || String(m.id) === value) && String(m.id) !== exclude)
         .map((m) => (
@@ -177,44 +182,41 @@ export function TransactionDialog({
       </div>
 
       <div className="grid grid-cols-2 gap-3">
-        <Field label="Amount (R)" htmlFor="tx-amount">
-          <Input
-            id="tx-amount"
-            type="number"
-            inputMode="decimal"
-            step="0.01"
-            min="0.01"
-            required
-            autoFocus
-            value={form.amount}
-            onChange={(e) => set("amount", e.target.value)}
-          />
-        </Field>
-        <Field label="Date" htmlFor="tx-date">
-          <Input
-            id="tx-date"
-            type="date"
-            required
-            value={form.date}
-            onChange={(e) => set("date", e.target.value)}
-          />
-        </Field>
+        <TextField
+          id="tx-amount"
+          label="Amount (R)"
+          type="number"
+          inputMode="decimal"
+          step="0.01"
+          min="0.01"
+          required
+          autoFocus
+          value={form.amount}
+          onChange={(value) => set("amount", value)}
+        />
+        <TextField
+          id="tx-date"
+          label="Date"
+          type="date"
+          required
+          value={form.date}
+          onChange={(value) => set("date", value)}
+        />
       </div>
 
-      <Field label="Description (optional)" htmlFor="tx-description">
-        <Input
-          id="tx-description"
-          placeholder={
-            isTransfer
-              ? "Rent to savings"
-              : isIncome
-                ? "Rent March – Flat A"
-                : "Plumber – geyser valve"
-          }
-          value={form.description}
-          onChange={(e) => set("description", e.target.value)}
-        />
-      </Field>
+      <TextField
+        id="tx-description"
+        label="Description (optional)"
+        placeholder={
+          isTransfer
+            ? "Rent to savings"
+            : isIncome
+              ? "Rent March – Flat A"
+              : "Plumber – geyser valve"
+        }
+        value={form.description}
+        onChange={(value) => set("description", value)}
+      />
 
       {isTransfer ? (
         <div className="grid gap-3 sm:grid-cols-2">
@@ -247,44 +249,31 @@ export function TransactionDialog({
                 onChange={(id) => set("payment_method", id)}
               />
             </Field>
-            <Field label="Rental unit" htmlFor="tx-unit">
-              <NativeSelect
-                id="tx-unit"
-                value={form.rental_unit}
-                onChange={(e) => set("rental_unit", e.target.value)}
-              >
-                <option value="">General / not unit-specific</option>
-                {units.data?.map((u) => (
-                  <option key={u.id} value={u.id}>
-                    {u.name}
-                  </option>
-                ))}
-              </NativeSelect>
-            </Field>
+            <SelectField
+              id="tx-unit"
+              label="Rental unit"
+              value={form.rental_unit}
+              onChange={(value) => set("rental_unit", value)}
+            >
+              <option value="">General / not unit-specific</option>
+              <RecordOptions rows={units.data} />
+            </SelectField>
           </div>
 
-          <Field
+          <SelectField
+            id="tx-beneficiary"
             label="Beneficiary"
-            htmlFor="tx-beneficiary"
             hint={
               isIncome
                 ? "Who the money came from (optional)."
                 : "Who received the money (optional)."
             }
+            value={form.beneficiary}
+            onChange={(value) => set("beneficiary", value)}
           >
-            <NativeSelect
-              id="tx-beneficiary"
-              value={form.beneficiary}
-              onChange={(e) => set("beneficiary", e.target.value)}
-            >
-              <option value="">None</option>
-              {people.data?.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name}
-                </option>
-              ))}
-            </NativeSelect>
-          </Field>
+            <option value="">None</option>
+            <RecordOptions rows={people.data} />
+          </SelectField>
 
           <Field label="Tags">
             <div className="flex flex-wrap gap-1.5">
@@ -320,21 +309,18 @@ export function TransactionDialog({
         <PaymentBills key={editing.id} transaction={editing} />
       )}
 
-      <Field label="Reference" htmlFor="tx-reference">
-        <Input
-          id="tx-reference"
-          value={form.reference}
-          onChange={(e) => set("reference", e.target.value)}
-        />
-      </Field>
-      <Field label="Notes" htmlFor="tx-notes">
-        <Textarea
-          id="tx-notes"
-          rows={2}
-          value={form.notes}
-          onChange={(e) => set("notes", e.target.value)}
-        />
-      </Field>
+      <TextField
+        id="tx-reference"
+        label="Reference"
+        value={form.reference}
+        onChange={(value) => set("reference", value)}
+      />
+      <TextAreaField
+        id="tx-notes"
+        label="Notes"
+        value={form.notes}
+        onChange={(value) => set("notes", value)}
+      />
     </CrudDialog>
   );
 }

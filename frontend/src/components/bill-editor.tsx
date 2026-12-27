@@ -14,12 +14,20 @@ import {
   ScanText,
   X,
 } from "lucide-react";
-import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { type FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { BillInvoices } from "@/components/bill-invoices";
 import { BillPayments } from "@/components/bill-payments";
-import { Field, NativeSelect } from "@/components/form";
+import {
+  ChooseOption,
+  Field,
+  LabelOptions,
+  NativeSelect,
+  SelectField,
+  TextAreaField,
+  TextField,
+} from "@/components/form";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -34,20 +42,22 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
-import { api, apiBlob, useAll, useRemove } from "@/lib/api";
-import { formatDate, formatMoney, formatMonth, parseBillAmount, thisMonth } from "@/lib/format";
+import { parseBillAmount } from "@/features/bills/amounts";
+import { api, apiBlob } from "@/lib/api";
+import { formatDate, formatMoney, formatMonth, thisMonth } from "@/lib/format";
+import { useAll, useRemove } from "@/lib/queries";
 import {
+  type Bill,
   BILL_BUILTINS,
   BILL_CHARGE_TYPES,
-  LINE_BUILTINS,
-  type Bill,
   type BillChargeType,
   type BillLayout,
   type BillLine,
-  METER_KINDS,
   type BillPdfDraft,
   type BillPdfLine,
   type BillPdfMeter,
+  LINE_BUILTINS,
+  METER_KINDS,
   type RentalUnit,
   type TemplateField,
   type TemplateSection,
@@ -622,15 +632,14 @@ export function BillEditor({
           {bill && <BillInvoices bill={bill} />}
           {bill && <BillPayments bill={bill} />}
           <section className="grid gap-3 rounded-xl border p-4 sm:grid-cols-2 lg:grid-cols-4">
-            <Field label="Bill month" htmlFor="b-month">
-              <Input
-                id="b-month"
-                type="month"
-                required
-                value={form.month}
-                onChange={(e) => set("month", e.target.value)}
-              />
-            </Field>
+            <TextField
+              id="b-month"
+              label="Bill month"
+              type="month"
+              required
+              value={form.month}
+              onChange={(value) => set("month", value)}
+            />
             {layout.bill_fields.map((field) => (
               <Field key={field.key} label={field.label} htmlFor={`b-${field.key}`}>
                 <FieldInput
@@ -693,42 +702,38 @@ export function BillEditor({
               </div>
             </div>
             <div className="flex items-end gap-2">
-              <Field label="Charged to" htmlFor="b-unit" className="max-w-xs flex-1">
-                <NativeSelect
-                  id="b-unit"
-                  required
-                  value={active.rental_unit}
-                  onChange={(e) =>
-                    changeActive((unit) => ({ ...unit, rental_unit: e.target.value }))
-                  }
+              <SelectField
+                id="b-unit"
+                label="Charged to"
+                fieldClassName="max-w-xs flex-1"
+                required
+                value={active.rental_unit}
+                onChange={(value) => changeActive((unit) => ({ ...unit, rental_unit: value }))}
+              >
+                <ChooseOption />
+                {units.data
+                  ?.filter((unit) => unit.is_active || String(unit.id) === active.rental_unit)
+                  .map((unit) => (
+                    <option
+                      key={unit.id}
+                      value={unit.id}
+                      disabled={form.units.some(
+                        (other) =>
+                          other.key !== active.key && other.rental_unit === String(unit.id),
+                      )}
+                    >
+                      {unit.name}
+                    </option>
+                  ))}
+                <option
+                  value={OWNER}
+                  disabled={form.units.some(
+                    (other) => other.key !== active.key && other.rental_unit === OWNER,
+                  )}
                 >
-                  <option value="" disabled>
-                    Choose…
-                  </option>
-                  {units.data
-                    ?.filter((unit) => unit.is_active || String(unit.id) === active.rental_unit)
-                    .map((unit) => (
-                      <option
-                        key={unit.id}
-                        value={unit.id}
-                        disabled={form.units.some(
-                          (other) =>
-                            other.key !== active.key && other.rental_unit === String(unit.id),
-                        )}
-                      >
-                        {unit.name}
-                      </option>
-                    ))}
-                  <option
-                    value={OWNER}
-                    disabled={form.units.some(
-                      (other) => other.key !== active.key && other.rental_unit === OWNER,
-                    )}
-                  >
-                    Owner
-                  </option>
-                </NativeSelect>
-              </Field>
+                  Owner
+                </option>
+              </SelectField>
               {form.units.length > 1 && (
                 <Button type="button" variant="ghost" onClick={() => setRemovingUnit(true)}>
                   Remove from bill
@@ -753,14 +758,12 @@ export function BillEditor({
             />
           ))}
 
-          <Field label="Notes" htmlFor="b-notes">
-            <Textarea
-              id="b-notes"
-              rows={2}
-              value={form.notes}
-              onChange={(e) => set("notes", e.target.value)}
-            />
-          </Field>
+          <TextAreaField
+            id="b-notes"
+            label="Notes"
+            value={form.notes}
+            onChange={(value) => set("notes", value)}
+          />
         </div>
 
         {sourceOpen && (
@@ -1152,11 +1155,7 @@ function LineRow({
           value={line.charge_type}
           onChange={(e) => onChange({ charge_type: e.target.value as BillChargeType })}
         >
-          {Object.entries(BILL_CHARGE_TYPES).map(([value, label]) => (
-            <option key={value} value={value}>
-              {label}
-            </option>
-          ))}
+          <LabelOptions labels={BILL_CHARGE_TYPES} />
         </NativeSelect>
       </div>
       <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] items-center gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_auto]">

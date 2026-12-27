@@ -2,14 +2,13 @@ import { createFileRoute } from "@tanstack/react-router";
 import { Banknote, CreditCard, Landmark, PiggyBank, Plus, Wallet } from "lucide-react";
 
 import { CrudDialog, useCrudDialog } from "@/components/crud-dialog";
-import { Field, NativeSelect } from "@/components/form";
+import { FilterBar } from "@/components/filter-bar";
+import { CheckField, LabelOptions, SelectField, TextAreaField, TextField } from "@/components/form";
 import { EmptyState, Page, TableSkeleton } from "@/components/page";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
-import { useList, useRemove, useSave } from "@/lib/api";
 import { formatMoney } from "@/lib/format";
+import { useList, useRemove, useSave } from "@/lib/queries";
 import { PAYMENT_METHOD_KINDS, type PaymentMethod, type PaymentMethodKind } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -62,7 +61,7 @@ function PaymentMethodsPage() {
 
   return (
     <Page
-      filters
+      filters={<FilterBar />}
       description="The cards and accounts money moves through. Balance is all-time; in, out and moved follow the filters."
       actions={
         <Button onClick={() => dialog.openNew()}>
@@ -145,110 +144,89 @@ function PaymentMethodsPage() {
         onDelete={editing ? () => remove.mutate(editing.id) : undefined}
         deleteLabel={editing?.name}
       >
-        <Field label="Name" htmlFor="pm-name">
-          <Input
-            id="pm-name"
-            required
-            value={form.name}
-            onChange={(e) => set("name", e.target.value)}
-          />
-        </Field>
+        <TextField
+          id="pm-name"
+          label="Name"
+          required
+          value={form.name}
+          onChange={(value) => set("name", value)}
+        />
         <div className="grid grid-cols-2 gap-3">
-          <Field label="Type" htmlFor="pm-kind">
-            <NativeSelect
-              id="pm-kind"
-              value={form.kind}
-              onChange={(e) => set("kind", e.target.value as PaymentMethodKind)}
-            >
-              {Object.entries(PAYMENT_METHOD_KINDS).map(([value, label]) => (
-                <option key={value} value={value}>
-                  {label}
-                </option>
-              ))}
-            </NativeSelect>
-          </Field>
-          <Field label="Bank / issuer" htmlFor="pm-institution">
-            <Input
-              id="pm-institution"
-              value={form.institution}
-              onChange={(e) => set("institution", e.target.value)}
-            />
-          </Field>
+          <SelectField
+            id="pm-kind"
+            label="Type"
+            value={form.kind}
+            onChange={(value) => set("kind", value as PaymentMethodKind)}
+          >
+            <LabelOptions labels={PAYMENT_METHOD_KINDS} />
+          </SelectField>
+          <TextField
+            id="pm-institution"
+            label="Bank / issuer"
+            value={form.institution}
+            onChange={(value) => set("institution", value)}
+          />
         </div>
         <div className="grid grid-cols-2 gap-3">
-          <Field label="Last 4 digits" htmlFor="pm-last4">
-            <Input
-              id="pm-last4"
-              inputMode="numeric"
-              maxLength={4}
-              pattern="\d{4}"
-              value={form.last4}
-              onChange={(e) => set("last4", e.target.value.replace(/\D/g, ""))}
-            />
-          </Field>
-          <Field
+          <TextField
+            id="pm-last4"
+            label="Last 4 digits"
+            inputMode="numeric"
+            maxLength={4}
+            pattern="\d{4}"
+            value={form.last4}
+            onChange={(value) => set("last4", value.replace(/\D/g, ""))}
+          />
+          <TextField
+            id="pm-opening"
             label="Opening balance (R)"
-            htmlFor="pm-opening"
             hint="Balance when you started tracking."
-          >
-            <Input
-              id="pm-opening"
-              type="number"
-              step="0.01"
-              value={form.opening_balance}
-              onChange={(e) => set("opening_balance", e.target.value)}
-            />
-          </Field>
+            type="number"
+            step="0.01"
+            value={form.opening_balance}
+            onChange={(value) => set("opening_balance", value)}
+          />
         </div>
         {(form.kind === "bank_account" || form.kind === "savings_account") && (
           <div className="grid gap-3 rounded-lg border p-3">
             <p className="text-xs text-muted-foreground">
               Only needed for an account tenants pay into: invoice templates can be filled from it.
             </p>
-            <Field label="Account holder" htmlFor="pm-holder">
-              <Input
-                id="pm-holder"
-                value={form.account_holder}
-                onChange={(e) => set("account_holder", e.target.value)}
-              />
-            </Field>
+            <TextField
+              id="pm-holder"
+              label="Account holder"
+              value={form.account_holder}
+              onChange={(value) => set("account_holder", value)}
+            />
             <div className="grid grid-cols-2 gap-3">
-              <Field label="Account number" htmlFor="pm-account">
-                <Input
-                  id="pm-account"
-                  inputMode="numeric"
-                  value={form.account_number}
-                  onChange={(e) => set("account_number", e.target.value)}
-                />
-              </Field>
-              <Field label="Branch code" htmlFor="pm-branch">
-                <Input
-                  id="pm-branch"
-                  inputMode="numeric"
-                  value={form.branch_code}
-                  onChange={(e) => set("branch_code", e.target.value)}
-                />
-              </Field>
+              <TextField
+                id="pm-account"
+                label="Account number"
+                inputMode="numeric"
+                value={form.account_number}
+                onChange={(value) => set("account_number", value)}
+              />
+              <TextField
+                id="pm-branch"
+                label="Branch code"
+                inputMode="numeric"
+                value={form.branch_code}
+                onChange={(value) => set("branch_code", value)}
+              />
             </div>
           </div>
         )}
-        <label className="flex items-center gap-2 text-sm">
-          <input
-            type="checkbox"
-            className="size-4 accent-primary"
-            checked={form.is_active}
-            onChange={(e) => set("is_active", e.target.checked)}
-          />
-          Active (shown when logging payments)
-        </label>
-        <Field label="Notes" htmlFor="pm-notes">
-          <Textarea
-            id="pm-notes"
-            rows={2}
-            value={form.notes}
-            onChange={(e) => set("notes", e.target.value)}
-          />
-        </Field>
+        <CheckField
+          label="Active (shown when logging payments)"
+          checked={form.is_active}
+          onChange={(value) => set("is_active", value)}
+        />
+        <TextAreaField
+          id="pm-notes"
+          label="Notes"
+          value={form.notes}
+          onChange={(value) => set("notes", value)}
+        />
       </CrudDialog>
     </Page>
   );

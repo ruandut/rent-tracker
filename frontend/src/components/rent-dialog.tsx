@@ -3,11 +3,11 @@ import { useState } from "react";
 import { toast } from "sonner";
 
 import { CrudDialog } from "@/components/crud-dialog";
-import { Field, NativeSelect } from "@/components/form";
+import { CheckField, Field, NativeSelect, SelectField, TextField } from "@/components/form";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { api, useRemove, useSave } from "@/lib/api";
+import { api } from "@/lib/api";
 import { formatDate, formatMonth, today } from "@/lib/format";
+import { useRemove, useSave } from "@/lib/queries";
 import type { DeliverySettings, Invoice, RentalUnit, RentSchedule } from "@/lib/types";
 
 /** "25th", for the day-of-month picker. */
@@ -99,83 +99,76 @@ export function RentDialog({
       deleteLabel={`${unit.name}'s rent (its invoices stay)`}
     >
       <div className="grid gap-3 sm:grid-cols-2">
-        <Field label="Rent per month" htmlFor="r-amount">
-          <Input
-            id="r-amount"
-            type="number"
-            inputMode="decimal"
-            min="0"
-            step="0.01"
-            required
-            value={form.amount}
-            onChange={(e) => set("amount", e.target.value)}
-          />
-        </Field>
-        <Field label="Invoice line" htmlFor="r-description">
-          <Input
-            id="r-description"
-            required
-            value={form.description}
-            onChange={(e) => set("description", e.target.value)}
-          />
-        </Field>
+        <TextField
+          id="r-amount"
+          label="Rent per month"
+          type="number"
+          inputMode="decimal"
+          min="0"
+          step="0.01"
+          required
+          value={form.amount}
+          onChange={(value) => set("amount", value)}
+        />
+        <TextField
+          id="r-description"
+          label="Invoice line"
+          required
+          value={form.description}
+          onChange={(value) => set("description", value)}
+        />
       </div>
       <div className="grid gap-3 sm:grid-cols-2">
-        <Field label="Make the invoice on the" htmlFor="r-day">
-          <NativeSelect
-            id="r-day"
-            value={form.issue_day}
-            onChange={(e) => set("issue_day", e.target.value)}
-          >
-            {Array.from({ length: 28 }, (_, i) => i + 1).map((day) => (
-              <option key={day} value={day}>
-                {ordinal(day)} of each month
-              </option>
-            ))}
-            <option value={0}>Last day of each month</option>
-          </NativeSelect>
-        </Field>
-        <Field label="Due after (days)" htmlFor="r-due">
-          <Input
-            id="r-due"
-            type="number"
-            min="0"
-            max="120"
-            required
-            value={form.due_days}
-            onChange={(e) => set("due_days", e.target.value)}
-          />
-        </Field>
-      </div>
-      <div className="grid gap-3 sm:grid-cols-2">
-        <Field label="From" htmlFor="r-start">
-          <Input
-            id="r-start"
-            type="date"
-            required
-            value={form.starts_on}
-            onChange={(e) => set("starts_on", e.target.value)}
-          />
-        </Field>
-        <Field label="Until (optional)" htmlFor="r-end">
-          <Input
-            id="r-end"
-            type="date"
-            value={form.ends_on}
-            onChange={(e) => set("ends_on", e.target.value)}
-          />
-        </Field>
-      </div>
-      <Field label="Municipal charges" htmlFor="r-combine">
-        <NativeSelect
-          id="r-combine"
-          value={form.combine_municipal ? "combine" : "separate"}
-          onChange={(e) => set("combine_municipal", e.target.value === "combine")}
+        <SelectField
+          id="r-day"
+          label="Make the invoice on the"
+          value={form.issue_day}
+          onChange={(value) => set("issue_day", value)}
         >
-          <option value="separate">Their own invoice, when the bill is saved</option>
-          <option value="combine">Added to the next rent invoice</option>
-        </NativeSelect>
-      </Field>
+          {Array.from({ length: 28 }, (_, i) => i + 1).map((day) => (
+            <option key={day} value={day}>
+              {ordinal(day)} of each month
+            </option>
+          ))}
+          <option value={0}>Last day of each month</option>
+        </SelectField>
+        <TextField
+          id="r-due"
+          label="Due after (days)"
+          type="number"
+          min="0"
+          max="120"
+          required
+          value={form.due_days}
+          onChange={(value) => set("due_days", value)}
+        />
+      </div>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <TextField
+          id="r-start"
+          label="From"
+          type="date"
+          required
+          value={form.starts_on}
+          onChange={(value) => set("starts_on", value)}
+        />
+        <TextField
+          id="r-end"
+          label="Until (optional)"
+          type="date"
+          value={form.ends_on}
+          onChange={(value) => set("ends_on", value)}
+        />
+      </div>
+      <SelectField
+        id="r-combine"
+        label="Municipal charges"
+        value={form.combine_municipal ? "combine" : "separate"}
+        onChange={(value) => set("combine_municipal", value === "combine")}
+      >
+        <option value="separate">Their own invoice, when the bill is saved</option>
+        <option value="combine">Added to the next rent invoice</option>
+      </SelectField>
       <label className="flex items-start gap-2 text-sm">
         <input
           type="checkbox"
@@ -189,15 +182,11 @@ export function RentDialog({
           <span className="text-xs text-muted-foreground">{emailHint}</span>
         </span>
       </label>
-      <label className="flex items-center gap-2 text-sm">
-        <input
-          type="checkbox"
-          className="size-4 accent-primary"
-          checked={form.is_enabled}
-          onChange={(e) => set("is_enabled", e.target.checked)}
-        />
-        Make invoices (untick to pause)
-      </label>
+      <CheckField
+        label="Make invoices (untick to pause)"
+        checked={form.is_enabled}
+        onChange={(value) => set("is_enabled", value)}
+      />
       {schedule && schedule.past_months.length > 0 && <PastMonth schedule={schedule} />}
     </CrudDialog>
   );

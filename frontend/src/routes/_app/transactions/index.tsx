@@ -3,7 +3,8 @@ import { ArrowRightLeft, Minus, Plus, Search } from "lucide-react";
 import { useDeferredValue, useState } from "react";
 
 import { useCrudDialog } from "@/components/crud-dialog";
-import { NativeSelect } from "@/components/form";
+import { FilterBar } from "@/components/filter-bar";
+import { NativeSelect, RecordOptions } from "@/components/form";
 import { EmptyState, Page, Stat, TableSkeleton } from "@/components/page";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -14,8 +15,8 @@ import {
   type TransactionForm,
 } from "@/features/transactions/transaction-dialog";
 import { TransactionTable } from "@/features/transactions/transaction-table";
-import { useAll, useList } from "@/lib/api";
 import { formatMoney } from "@/lib/format";
+import { useAll, useList } from "@/lib/queries";
 import type { Beneficiary, PaymentMethod, Tag, Transaction, TransactionKind } from "@/lib/types";
 import { useFilters } from "@/stores/filters";
 
@@ -60,7 +61,7 @@ function TransactionsPage() {
 
   return (
     <Page
-      filters
+      filters={<FilterBar />}
       description="Every rand in and out of the rental accounts, and moved between them."
       actions={
         <>
@@ -114,11 +115,7 @@ function TransactionsPage() {
           onChange={(e) => setTag(e.target.value)}
         >
           <option value="">All tags</option>
-          {tags.data?.map((t) => (
-            <option key={t.id} value={t.id}>
-              {t.name}
-            </option>
-          ))}
+          <RecordOptions rows={tags.data} />
         </NativeSelect>
         <NativeSelect
           aria-label="Beneficiary"
@@ -127,11 +124,7 @@ function TransactionsPage() {
           onChange={(e) => setBeneficiary(e.target.value)}
         >
           <option value="">All beneficiaries</option>
-          {people.data?.map((p) => (
-            <option key={p.id} value={p.id}>
-              {p.name}
-            </option>
-          ))}
+          <RecordOptions rows={people.data} />
         </NativeSelect>
         <NativeSelect
           aria-label="Payment method"
@@ -140,11 +133,7 @@ function TransactionsPage() {
           onChange={(e) => setMethod(e.target.value)}
         >
           <option value="">All payment methods</option>
-          {methods.data?.map((m) => (
-            <option key={m.id} value={m.id}>
-              {m.name}
-            </option>
-          ))}
+          <RecordOptions rows={methods.data} />
         </NativeSelect>
       </div>
 

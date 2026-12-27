@@ -5,11 +5,10 @@ import { useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { Altcha, type AltchaHandle } from "@/components/altcha";
-import { Field } from "@/components/form";
+import { TextField } from "@/components/form";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { enterRealm } from "@/features/realms/use-realms";
 import { api, ApiError, useMe } from "@/lib/api";
@@ -219,36 +218,33 @@ function RegisterForm({ invite }: { invite: string }) {
         if (!mismatch && captcha) register.mutate(captcha);
       }}
     >
-      <Field label="Username" htmlFor="username">
-        <Input
-          id="username"
-          autoComplete="username"
-          value={username}
-          onChange={(e) => setUsername(e.target.value)}
-          required
-        />
-      </Field>
-      <Field label="Password" htmlFor="password">
-        <Input
-          id="password"
-          type="password"
-          autoComplete="new-password"
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-          required
-        />
-      </Field>
-      <Field label="Repeat password" htmlFor="repeat">
-        <Input
-          id="repeat"
-          type="password"
-          autoComplete="new-password"
-          value={repeat}
-          onChange={(e) => setRepeat(e.target.value)}
-          aria-invalid={mismatch}
-          required
-        />
-      </Field>
+      <TextField
+        id="username"
+        label="Username"
+        autoComplete="username"
+        value={username}
+        required
+        onChange={setUsername}
+      />
+      <TextField
+        id="password"
+        label="Password"
+        type="password"
+        autoComplete="new-password"
+        value={password}
+        required
+        onChange={setPassword}
+      />
+      <TextField
+        id="repeat"
+        label="Repeat password"
+        type="password"
+        autoComplete="new-password"
+        value={repeat}
+        aria-invalid={mismatch}
+        required
+        onChange={setRepeat}
+      />
       {mismatch && <p className="text-sm text-destructive">The passwords don't match.</p>}
       <Altcha ref={altcha} onChange={setCaptcha} />
       {register.error && <p className="text-sm text-destructive">{register.error.message}</p>}

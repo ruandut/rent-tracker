@@ -4,6 +4,7 @@ import { useRef, useState } from "react";
 
 import { handOffPdf } from "@/components/bill-editor";
 import { BillStatus } from "@/components/bill-payments";
+import { FilterBar } from "@/components/filter-bar";
 import { NativeSelect } from "@/components/form";
 import { EmptyState, Page, Stat, TableSkeleton } from "@/components/page";
 import { Button } from "@/components/ui/button";
@@ -15,8 +16,8 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { useList } from "@/lib/api";
 import { formatMoney, formatMonth, formatNumber } from "@/lib/format";
+import { useList } from "@/lib/queries";
 import type { BillService, BillSummary } from "@/lib/types";
 
 export const Route = createFileRoute("/_app/bills/")({
@@ -60,7 +61,7 @@ function BillsPage() {
 
   return (
     <Page
-      filters
+      filters={<FilterBar />}
       description="Each bill, split by rental unit, line by line. Saving one fills in Water & electricity and Rates & taxes."
       actions={
         <>

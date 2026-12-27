@@ -1,10 +1,10 @@
 import type { ReactNode } from "react";
 
-import { FilterBar } from "@/components/filter-bar";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Table } from "@/components/ui/table";
 import { cn } from "@/lib/utils";
 
-/** A screen's body. The header above it shows the route's name; `filters` adds the filter bar. */
+/** A screen's body. The header above it shows the route's name; `filters` is for the filter bar. */
 export function Page({
   description,
   actions,
@@ -13,7 +13,7 @@ export function Page({
 }: {
   description?: string;
   actions?: ReactNode;
-  filters?: boolean;
+  filters?: ReactNode;
   children: ReactNode;
 }) {
   return (
@@ -24,7 +24,7 @@ export function Page({
           {actions && <div className="ml-auto flex flex-wrap gap-2">{actions}</div>}
         </div>
       )}
-      {filters && <FilterBar />}
+      {filters}
       {children}
     </div>
   );
@@ -35,6 +35,40 @@ export function Page({
  * truncates with a max-width set, and max-w-0 with w-full means "whatever space is left".
  */
 export const flexCell = "w-full max-w-0 truncate";
+
+/** A list's table, in the border every list has. */
+export function ListTable({ children }: { children: ReactNode }) {
+  return (
+    <div className="rounded-xl border">
+      <Table>{children}</Table>
+    </div>
+  );
+}
+
+type Loaded = { isPending: boolean; error: Error | null };
+
+/**
+ * A list in whichever state it's in: loading, failed, empty, or its rows. `rows` stays set while
+ * a changed filter loads, so the old rows stay on screen until the new ones land.
+ */
+export function ListState<T>({
+  query,
+  rows,
+  skeletonRows,
+  empty,
+  children,
+}: {
+  query: Loaded;
+  rows: T[] | undefined;
+  skeletonRows?: number;
+  empty: ReactNode;
+  children: (rows: T[]) => ReactNode;
+}) {
+  if (rows?.length) return children(rows);
+  if (rows) return empty;
+  if (query.error) return <EmptyState title="Couldn't load this">{query.error.message}</EmptyState>;
+  return <TableSkeleton rows={skeletonRows} />;
+}
 
 export function EmptyState({ title, children }: { title: string; children?: ReactNode }) {
   return (

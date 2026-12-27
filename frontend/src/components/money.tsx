@@ -1,5 +1,4 @@
 import { formatMoney } from "@/lib/format";
-import type { TransactionKind } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 /** An amount coloured by direction: green for in, red with a minus for out, plain for a transfer. */
@@ -9,7 +8,7 @@ export function Money({
   className,
 }: {
   value: number;
-  kind?: TransactionKind;
+  kind?: "income" | "expense" | "transfer";
   className?: string;
 }) {
   const out = kind === "expense" || (kind === undefined && value < 0);

@@ -1,15 +1,14 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { Mail, Plus, Send } from "lucide-react";
-import { useState, type FormEvent } from "react";
+import { type FormEvent, useState } from "react";
 import { toast } from "sonner";
 
 import { CrudDialog, useCrudDialog } from "@/components/crud-dialog";
-import { Field, NativeSelect } from "@/components/form";
+import { CheckField, LabelOptions, SelectField, TextField } from "@/components/form";
 import { EmptyState, flexCell, Page, TableSkeleton } from "@/components/page";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import {
   Table,
   TableBody,
@@ -18,11 +17,12 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { api, useAll, useRemove, useSave } from "@/lib/api";
+import { api } from "@/lib/api";
 import { formatDateTime, today } from "@/lib/format";
+import { useAll, useRemove, useSave } from "@/lib/queries";
 import {
-  SUMMARY_FREQUENCIES,
   type DeliverySettings,
+  SUMMARY_FREQUENCIES,
   type SummaryChannel,
   type SummaryFrequency,
   type SummarySchedule,
@@ -147,74 +147,58 @@ function SummariesPage() {
         onDelete={editing ? () => remove.mutate(editing.id) : undefined}
         deleteLabel={editing?.name}
       >
-        <Field label="Name" htmlFor="s-name">
-          <Input
-            id="s-name"
-            required
-            placeholder="Month-end summary"
-            value={form.name}
-            onChange={(e) => set("name", e.target.value)}
-          />
-        </Field>
+        <TextField
+          id="s-name"
+          label="Name"
+          required
+          placeholder="Month-end summary"
+          value={form.name}
+          onChange={(value) => set("name", value)}
+        />
         <div className="grid gap-3 sm:grid-cols-[10rem_1fr]">
-          <Field label="Send by" htmlFor="s-channel">
-            <NativeSelect
-              id="s-channel"
-              value={form.channel}
-              onChange={(e) => set("channel", e.target.value as SummaryChannel)}
-            >
-              <option value="email">Email</option>
-              <option value="telegram">Telegram</option>
-            </NativeSelect>
-          </Field>
-          <Field
-            label={isEmail ? "Email address" : "Telegram chat ID"}
-            htmlFor="s-recipient"
-            hint={isEmail ? undefined : "Bots can't message phone numbers. See the steps below."}
+          <SelectField
+            id="s-channel"
+            label="Send by"
+            value={form.channel}
+            onChange={(value) => set("channel", value as SummaryChannel)}
           >
-            <Input
-              id="s-recipient"
-              required
-              type={isEmail ? "email" : "text"}
-              placeholder={isEmail ? "you@example.com" : "123456789"}
-              value={form.recipient}
-              onChange={(e) => set("recipient", e.target.value)}
-            />
-          </Field>
+            <option value="email">Email</option>
+            <option value="telegram">Telegram</option>
+          </SelectField>
+          <TextField
+            id="s-recipient"
+            label={isEmail ? "Email address" : "Telegram chat ID"}
+            hint={isEmail ? undefined : "Bots can't message phone numbers. See the steps below."}
+            required
+            type={isEmail ? "email" : "text"}
+            placeholder={isEmail ? "you@example.com" : "123456789"}
+            value={form.recipient}
+            onChange={(value) => set("recipient", value)}
+          />
         </div>
         <div className="grid gap-3 sm:grid-cols-2">
-          <Field label="First send" htmlFor="s-start">
-            <Input
-              id="s-start"
-              type="datetime-local"
-              required
-              value={form.start_at}
-              onChange={(e) => set("start_at", e.target.value)}
-            />
-          </Field>
-          <Field label="Repeats" htmlFor="s-frequency">
-            <NativeSelect
-              id="s-frequency"
-              value={form.frequency}
-              onChange={(e) => set("frequency", e.target.value as SummaryFrequency)}
-            >
-              {Object.entries(SUMMARY_FREQUENCIES).map(([value, label]) => (
-                <option key={value} value={value}>
-                  {label}
-                </option>
-              ))}
-            </NativeSelect>
-          </Field>
-        </div>
-        <label className="flex items-center gap-2 text-sm">
-          <input
-            type="checkbox"
-            className="size-4 accent-primary"
-            checked={form.is_enabled}
-            onChange={(e) => set("is_enabled", e.target.checked)}
+          <TextField
+            id="s-start"
+            label="First send"
+            type="datetime-local"
+            required
+            value={form.start_at}
+            onChange={(value) => set("start_at", value)}
           />
-          On
-        </label>
+          <SelectField
+            id="s-frequency"
+            label="Repeats"
+            value={form.frequency}
+            onChange={(value) => set("frequency", value as SummaryFrequency)}
+          >
+            <LabelOptions labels={SUMMARY_FREQUENCIES} />
+          </SelectField>
+        </div>
+        <CheckField
+          label="On"
+          checked={form.is_enabled}
+          onChange={(value) => set("is_enabled", value)}
+        />
       </CrudDialog>
     </Page>
   );
@@ -320,45 +304,41 @@ function DeliveryFields({ saved }: { saved: DeliverySettings }) {
           </p>
         </div>
         <div className="grid grid-cols-[1fr_6rem] gap-3">
-          <Field label="SMTP server" htmlFor="d-host">
-            <Input
-              id="d-host"
-              placeholder="smtp.gmail.com"
-              value={form.smtp_host}
-              onChange={(e) => set("smtp_host", e.target.value)}
-            />
-          </Field>
-          <Field label="Port" htmlFor="d-port">
-            <Input
-              id="d-port"
-              type="number"
-              min="1"
-              max="65535"
-              value={form.smtp_port}
-              onChange={(e) => set("smtp_port", e.target.value)}
-            />
-          </Field>
-        </div>
-        <Field label="Send from" htmlFor="d-from">
-          <Input
-            id="d-from"
-            type="email"
-            value={form.from_email}
-            onChange={(e) => set("from_email", e.target.value)}
+          <TextField
+            id="d-host"
+            label="SMTP server"
+            placeholder="smtp.gmail.com"
+            value={form.smtp_host}
+            onChange={(value) => set("smtp_host", value)}
           />
-        </Field>
+          <TextField
+            id="d-port"
+            label="Port"
+            type="number"
+            min="1"
+            max="65535"
+            value={form.smtp_port}
+            onChange={(value) => set("smtp_port", value)}
+          />
+        </div>
+        <TextField
+          id="d-from"
+          label="Send from"
+          type="email"
+          value={form.from_email}
+          onChange={(value) => set("from_email", value)}
+        />
         <div className="grid gap-3 sm:grid-cols-2">
-          <Field label="Username" htmlFor="d-user">
-            <Input
-              id="d-user"
-              autoComplete="off"
-              value={form.smtp_username}
-              onChange={(e) => set("smtp_username", e.target.value)}
-            />
-          </Field>
-          <Field
+          <TextField
+            id="d-user"
+            label="Username"
+            autoComplete="off"
+            value={form.smtp_username}
+            onChange={(value) => set("smtp_username", value)}
+          />
+          <TextField
+            id="d-password"
             label="Password"
-            htmlFor="d-password"
             hint={
               passwordNeeded
                 ? "Enter it again to change the mail server."
@@ -366,26 +346,18 @@ function DeliveryFields({ saved }: { saved: DeliverySettings }) {
                   ? "Saved. Leave blank to keep it."
                   : undefined
             }
-          >
-            <Input
-              id="d-password"
-              type="password"
-              autoComplete="new-password"
-              required={passwordNeeded}
-              value={form.smtp_password}
-              onChange={(e) => set("smtp_password", e.target.value)}
-            />
-          </Field>
-        </div>
-        <label className="flex items-center gap-2 text-sm">
-          <input
-            type="checkbox"
-            className="size-4 accent-primary"
-            checked={form.smtp_use_tls}
-            onChange={(e) => set("smtp_use_tls", e.target.checked)}
+            type="password"
+            autoComplete="new-password"
+            required={passwordNeeded}
+            value={form.smtp_password}
+            onChange={(value) => set("smtp_password", value)}
           />
-          Use TLS
-        </label>
+        </div>
+        <CheckField
+          label="Use TLS"
+          checked={form.smtp_use_tls}
+          onChange={(value) => set("smtp_use_tls", value)}
+        />
       </section>
 
       <section className="grid content-start gap-4 rounded-xl border p-4">
@@ -397,20 +369,16 @@ function DeliveryFields({ saved }: { saved: DeliverySettings }) {
             Bots can't message a phone number, so summaries go to a chat ID.
           </p>
         </div>
-        <Field
+        <TextField
+          id="d-token"
           label="Bot token"
-          htmlFor="d-token"
           hint={saved.has_telegram_bot_token ? "Saved. Leave blank to keep it." : undefined}
-        >
-          <Input
-            id="d-token"
-            type="password"
-            autoComplete="off"
-            placeholder="123456789:AA..."
-            value={form.telegram_bot_token}
-            onChange={(e) => set("telegram_bot_token", e.target.value)}
-          />
-        </Field>
+          type="password"
+          autoComplete="off"
+          placeholder="123456789:AA..."
+          value={form.telegram_bot_token}
+          onChange={(value) => set("telegram_bot_token", value)}
+        />
         <ol className="grid list-decimal gap-1 pl-4 text-sm text-muted-foreground">
           <li>In Telegram, message @BotFather, send /newbot, and paste the token here.</li>
           <li>Open your new bot and press Start. A bot can't message you until you do.</li>

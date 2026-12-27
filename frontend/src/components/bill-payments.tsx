@@ -1,9 +1,9 @@
-import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
+import { type QueryClient, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CalendarCheck, ChevronDown, Link2, Search, Undo2, Unlink } from "lucide-react";
-import { useDeferredValue, useState, type FormEvent, type SyntheticEvent } from "react";
+import { type FormEvent, type SyntheticEvent, useDeferredValue, useState } from "react";
 import { toast } from "sonner";
 
-import { Field, NativeSelect } from "@/components/form";
+import { NativeSelect, TextField } from "@/components/form";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -390,15 +390,14 @@ function SettleDialog({ bill, onClose }: { bill: Bill; onClose: () => void }) {
           </DialogDescription>
         </DialogHeader>
         <form id="settle-form" className="grid gap-4" onSubmit={submit}>
-          <Field label="Settled on" htmlFor="settle-date">
-            <Input
-              id="settle-date"
-              type="date"
-              required
-              value={date}
-              onChange={(e) => setDate(e.target.value)}
-            />
-          </Field>
+          <TextField
+            id="settle-date"
+            label="Settled on"
+            type="date"
+            required
+            value={date}
+            onChange={setDate}
+          />
           {settle.error && <p className="text-sm text-destructive">{settle.error.message}</p>}
         </form>
         <DialogFooter className="gap-2">

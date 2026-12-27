@@ -11,17 +11,11 @@ import {
   Mail,
   Undo2,
 } from "lucide-react";
-import { useState, type FormEvent } from "react";
+import { type FormEvent, useState } from "react";
 import { toast } from "sonner";
 
-import { Field, NativeSelect } from "@/components/form";
+import { SelectField, TextField } from "@/components/form";
 import { Button } from "@/components/ui/button";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
 import {
   Dialog,
   DialogContent,
@@ -30,9 +24,14 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { api, apiBlob } from "@/lib/api";
-import { formatDate, formatMoney, parseLocal, toIso, today } from "@/lib/format";
+import { formatDate, formatMoney, parseLocal, today, toIso } from "@/lib/format";
 import type { Bill, Invoice, Transaction, WaitingShare } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -131,16 +130,15 @@ function EmailDialog({ invoice, onClose }: { invoice: Invoice; onClose: () => vo
           </DialogDescription>
         </DialogHeader>
         <form id="email-form" className="grid gap-4" onSubmit={submit}>
-          <Field label="To" htmlFor="email-to">
-            <Input
-              id="email-to"
-              type="email"
-              required
-              placeholder={invoice.owner ? "Who gets the owner's invoice" : "The tenant's email"}
-              value={to}
-              onChange={(e) => setTo(e.target.value)}
-            />
-          </Field>
+          <TextField
+            id="email-to"
+            label="To"
+            type="email"
+            required
+            placeholder={invoice.owner ? "Who gets the owner's invoice" : "The tenant's email"}
+            value={to}
+            onChange={setTo}
+          />
           {send.error && <p className="text-sm text-destructive">{send.error.message}</p>}
         </form>
         <DialogFooter className="gap-2">
@@ -560,37 +558,39 @@ export function PayDialog({
           </DialogDescription>
         </DialogHeader>
         <form id="pay-form" className="grid gap-4" onSubmit={submit}>
-          <Field label="Paid on" htmlFor="pay-date">
-            <Input
-              id="pay-date"
-              type="date"
-              required
-              value={paidOn}
-              onChange={(e) => setPaidOn(e.target.value)}
-            />
-          </Field>
-          <Field label="Payment in the ledger (optional)" htmlFor="pay-tx">
-            <NativeSelect id="pay-tx" value={transaction} onChange={(e) => pick(e.target.value)}>
-              <option value="">
-                {payments.isPending
-                  ? "Loading…"
-                  : payments.data?.length
-                    ? "None"
-                    : "No payments near the due date"}
+          <TextField
+            id="pay-date"
+            label="Paid on"
+            type="date"
+            required
+            value={paidOn}
+            onChange={setPaidOn}
+          />
+          <SelectField
+            id="pay-tx"
+            label="Payment in the ledger (optional)"
+            value={transaction}
+            onChange={(value) => pick(value)}
+          >
+            <option value="">
+              {payments.isPending
+                ? "Loading…"
+                : payments.data?.length
+                  ? "None"
+                  : "No payments near the due date"}
+            </option>
+            {linkedMissing && (
+              <option value={invoice.transaction ?? ""}>
+                {invoice.transaction_description ?? "The linked payment"}
               </option>
-              {linkedMissing && (
-                <option value={invoice.transaction ?? ""}>
-                  {invoice.transaction_description ?? "The linked payment"}
-                </option>
-              )}
-              {payments.data?.map((tx) => (
-                <option key={tx.id} value={tx.id}>
-                  {formatDate(tx.date)} · {formatMoney(tx.amount)}
-                  {tx.description ? ` · ${tx.description}` : ""}
-                </option>
-              ))}
-            </NativeSelect>
-          </Field>
+            )}
+            {payments.data?.map((tx) => (
+              <option key={tx.id} value={tx.id}>
+                {formatDate(tx.date)} · {formatMoney(tx.amount)}
+                {tx.description ? ` · ${tx.description}` : ""}
+              </option>
+            ))}
+          </SelectField>
           {pay.error && <p className="text-sm text-destructive">{pay.error.message}</p>}
         </form>
         <DialogFooter className="gap-2">

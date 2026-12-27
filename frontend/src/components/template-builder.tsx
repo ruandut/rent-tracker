@@ -1,8 +1,8 @@
 import { Link, useNavigate } from "@tanstack/react-router";
 import { ArrowDown, ArrowLeft, ArrowUp, Copy, Plus, X } from "lucide-react";
-import { useState, type FormEvent } from "react";
+import { type FormEvent, useState } from "react";
 
-import { Field, NativeSelect } from "@/components/form";
+import { Field, LabelOptions, NativeSelect, TextField } from "@/components/form";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -15,18 +15,18 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { useAll, useRemove, useSave } from "@/lib/api";
+import { useAll, useRemove, useSave } from "@/lib/queries";
 import {
   type Allocation,
   BILL_BUILTINS,
   BILL_CHARGE_TYPES,
-  DESTINATIONS,
-  FIELD_TYPES,
-  LINE_BUILTINS,
   type BillChargeType,
   type BillTemplate,
   type Destination,
+  DESTINATIONS,
+  FIELD_TYPES,
   type FieldType,
+  LINE_BUILTINS,
   type RentalUnit,
   type TemplateDefinition,
   type TemplateField,
@@ -211,11 +211,7 @@ function FieldList({
               value={field.type}
               onChange={(e) => change({ type: e.target.value as FieldType })}
             >
-              {Object.entries(FIELD_TYPES).map(([value, label]) => (
-                <option key={value} value={value}>
-                  {label}
-                </option>
-              ))}
+              <LabelOptions labels={FIELD_TYPES} />
             </NativeSelect>
             <Check
               label="Required"
@@ -297,11 +293,7 @@ function ItemList({
               value={item.charge_type}
               onChange={(e) => change({ charge_type: e.target.value as BillChargeType })}
             >
-              {Object.entries(BILL_CHARGE_TYPES).map(([value, label]) => (
-                <option key={value} value={value}>
-                  {label}
-                </option>
-              ))}
+              <LabelOptions labels={BILL_CHARGE_TYPES} />
             </NativeSelect>
             <AllocationSelect
               inherit
@@ -377,11 +369,7 @@ function SectionCard({
             value={section.destination}
             onChange={(e) => change({ destination: e.target.value as Destination })}
           >
-            {Object.entries(DESTINATIONS).map(([value, label]) => (
-              <option key={value} value={value}>
-                {label}
-              </option>
-            ))}
+            <LabelOptions labels={DESTINATIONS} />
           </NativeSelect>
         </Field>
         <Field label="Usage unit" className="w-24">
@@ -491,15 +479,15 @@ export function TemplateBuilder({
       </div>
 
       <section className="flex flex-wrap items-end gap-4 rounded-xl border p-4">
-        <Field label="Template name" htmlFor="t-name" className="min-w-56 flex-1">
-          <Input
-            id="t-name"
-            required
-            placeholder="The municipality's name"
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-          />
-        </Field>
+        <TextField
+          id="t-name"
+          label="Template name"
+          fieldClassName="min-w-56 flex-1"
+          required
+          placeholder="The municipality's name"
+          value={name}
+          onChange={setName}
+        />
         <div className="pb-1.5">
           <Check
             label="Default template"

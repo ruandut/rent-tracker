@@ -5,11 +5,10 @@ import { useState } from "react";
 import { toast } from "sonner";
 
 import { CrudDialog } from "@/components/crud-dialog";
-import { Field } from "@/components/form";
+import { TextField } from "@/components/form";
 import { EmptyState, flexCell, Page, TableSkeleton } from "@/components/page";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import {
   Table,
   TableBody,
@@ -157,15 +156,14 @@ function CreateRealmDialog({
       saving={create.isPending}
       error={create.error?.message}
     >
-      <Field label="Name" htmlFor="realm-name">
-        <Input
-          id="realm-name"
-          required
-          placeholder="Beach house, Mom's flats…"
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-        />
-      </Field>
+      <TextField
+        id="realm-name"
+        label="Name"
+        required
+        placeholder="Beach house, Mom's flats…"
+        value={name}
+        onChange={setName}
+      />
     </CrudDialog>
   );
 }

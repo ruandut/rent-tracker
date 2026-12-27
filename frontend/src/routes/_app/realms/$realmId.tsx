@@ -1,11 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { Copy, LogOut, MoreHorizontal, Pencil, Trash2, UserPlus, X } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
 
 import { CrudDialog } from "@/components/crud-dialog";
-import { Field, NativeSelect } from "@/components/form";
+import { SelectField, TextField } from "@/components/form";
 import { EmptyState, flexCell, Page, TableSkeleton } from "@/components/page";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -356,29 +356,24 @@ function InviteDialog({
       saving={invite.isPending}
       error={invite.error?.message}
     >
-      <Field label="Email" htmlFor="invite-email">
-        <Input
-          id="invite-email"
-          type="email"
-          required
-          value={email}
-          onChange={(e) => setEmail(e.target.value)}
-        />
-      </Field>
-      <Field
+      <TextField
+        id="invite-email"
+        label="Email"
+        type="email"
+        required
+        value={email}
+        onChange={setEmail}
+      />
+      <SelectField
+        id="invite-role"
         label="Role"
-        htmlFor="invite-role"
         hint="Admins can invite people, change roles, delivery settings and delete the realm."
+        value={role}
+        onChange={(value) => setRole(value as RealmRole)}
       >
-        <NativeSelect
-          id="invite-role"
-          value={role}
-          onChange={(e) => setRole(e.target.value as RealmRole)}
-        >
-          <option value="member">Member</option>
-          <option value="admin">Admin</option>
-        </NativeSelect>
-      </Field>
+        <option value="member">Member</option>
+        <option value="admin">Admin</option>
+      </SelectField>
     </CrudDialog>
   );
 }
@@ -411,9 +406,7 @@ function RenameDialog({
       saving={rename.isPending}
       error={rename.error?.message}
     >
-      <Field label="Name" htmlFor="realm-rename">
-        <Input id="realm-rename" required value={name} onChange={(e) => setName(e.target.value)} />
-      </Field>
+      <TextField id="realm-rename" label="Name" required value={name} onChange={setName} />
     </CrudDialog>
   );
 }
@@ -465,20 +458,19 @@ function LeaveDialog({
           </DialogDescription>
         </DialogHeader>
         {!alone && mustHandOver && (
-          <Field label="Who takes over as admin?" htmlFor="new-admin">
-            <NativeSelect
-              id="new-admin"
-              value={newAdmin}
-              onChange={(e) => setNewAdmin(e.target.value)}
-            >
-              <option value="">Choose someone…</option>
-              {others.map((member) => (
-                <option key={member.id} value={member.id}>
-                  {member.username}
-                </option>
-              ))}
-            </NativeSelect>
-          </Field>
+          <SelectField
+            id="new-admin"
+            label="Who takes over as admin?"
+            value={newAdmin}
+            onChange={setNewAdmin}
+          >
+            <option value="">Choose someone…</option>
+            {others.map((member) => (
+              <option key={member.id} value={member.id}>
+                {member.username}
+              </option>
+            ))}
+          </SelectField>
         )}
         {leave.error && <p className="text-sm text-destructive">{leave.error.message}</p>}
         <DialogFooter className="gap-2">
@@ -530,14 +522,13 @@ function DeleteDialog({
             undone.
           </DialogDescription>
         </DialogHeader>
-        <Field label={`Type "${realm.name}" to confirm`} htmlFor="confirm-delete">
-          <Input
-            id="confirm-delete"
-            autoComplete="off"
-            value={confirm}
-            onChange={(e) => setConfirm(e.target.value)}
-          />
-        </Field>
+        <TextField
+          id="confirm-delete"
+          label={`Type "${realm.name}" to confirm`}
+          autoComplete="off"
+          value={confirm}
+          onChange={setConfirm}
+        />
         {remove.error && <p className="text-sm text-destructive">{remove.error.message}</p>}
         <DialogFooter className="gap-2">
           <Button variant="outline" onClick={onClose}>

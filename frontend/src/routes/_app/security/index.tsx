@@ -11,10 +11,10 @@ import {
   Smartphone,
   Trash2,
 } from "lucide-react";
-import { useState, type FormEvent, type ReactNode } from "react";
+import { type FormEvent, type ReactNode, useState } from "react";
 import { toast } from "sonner";
 
-import { Field } from "@/components/form";
+import { TextField } from "@/components/form";
 import { Page, TableSkeleton } from "@/components/page";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -27,7 +27,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
 import {
   type MfaOverview,
   type SecurityKey,
@@ -249,16 +248,15 @@ function SetUpAppDialog({ onClose }: { onClose: (codes: string[] | null) => void
           </div>
         )}
       </div>
-      <Field label="Code from the app" htmlFor="totp-code">
-        <Input
-          id="totp-code"
-          autoComplete="one-time-code"
-          inputMode="numeric"
-          value={code}
-          onChange={(e) => setCode(e.target.value)}
-          required
-        />
-      </Field>
+      <TextField
+        id="totp-code"
+        label="Code from the app"
+        autoComplete="one-time-code"
+        inputMode="numeric"
+        value={code}
+        required
+        onChange={setCode}
+      />
       <PasswordField value={password} onChange={setPassword} />
     </FormDialog>
   );
@@ -386,15 +384,15 @@ function AddKeyDialog({ onClose }: { onClose: (codes: string[] | null) => void }
         )
       }
     >
-      <Field label="Name" htmlFor="key-name" hint="e.g. YubiKey, or My iPhone">
-        <Input
-          id="key-name"
-          value={name}
-          maxLength={100}
-          onChange={(e) => setName(e.target.value)}
-          required
-        />
-      </Field>
+      <TextField
+        id="key-name"
+        label="Name"
+        hint="e.g. YubiKey, or My iPhone"
+        value={name}
+        maxLength={100}
+        required
+        onChange={setName}
+      />
       <PasswordField value={password} onChange={setPassword} />
     </FormDialog>
   );
@@ -421,15 +419,14 @@ function RenameKeyDialog({
         rename.mutate({ id: securityKey.id, name: name.trim() }, { onSuccess: onClose })
       }
     >
-      <Field label="Name" htmlFor="rename-key">
-        <Input
-          id="rename-key"
-          value={name}
-          maxLength={100}
-          onChange={(e) => setName(e.target.value)}
-          required
-        />
-      </Field>
+      <TextField
+        id="rename-key"
+        label="Name"
+        value={name}
+        maxLength={100}
+        required
+        onChange={setName}
+      />
     </FormDialog>
   );
 }
@@ -586,16 +583,16 @@ function FormDialog({
 
 function PasswordField({ value, onChange }: { value: string; onChange: (v: string) => void }) {
   return (
-    <Field label="Your password" htmlFor="confirm-password" hint="To confirm it's you.">
-      <Input
-        id="confirm-password"
-        type="password"
-        autoComplete="current-password"
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        required
-      />
-    </Field>
+    <TextField
+      id="confirm-password"
+      label="Your password"
+      hint="To confirm it's you."
+      type="password"
+      autoComplete="current-password"
+      value={value}
+      required
+      onChange={(value) => onChange(value)}
+    />
   );
 }
 

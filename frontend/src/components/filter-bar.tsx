@@ -1,8 +1,8 @@
 import { CalendarRange } from "lucide-react";
-import { useState, type ComponentProps } from "react";
+import { type ComponentProps, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 
-import { Field, NativeSelect } from "@/components/form";
+import { Field, LabelOptions, NativeSelect, RecordOptions } from "@/components/form";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -14,10 +14,10 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { useIsMobile } from "@/hooks/use-mobile";
-import { useAll } from "@/lib/api";
 import { formatDate } from "@/lib/format";
+import { useAll } from "@/lib/queries";
 import type { RentalUnit } from "@/lib/types";
-import { PRESETS, rangeFor, useFilters, type Preset } from "@/stores/filters";
+import { type Preset, PRESETS, rangeFor, useFilters } from "@/stores/filters";
 
 /**
  * Date range + rental unit, shared by every screen (kept in the Zustand filters store).
@@ -41,11 +41,7 @@ function PresetSelect(props: Pick<ComponentProps<"select">, "id" | "className">)
       onChange={(e) => filters.setPreset(e.target.value as Preset)}
       {...props}
     >
-      {Object.entries(PRESETS).map(([value, label]) => (
-        <option key={value} value={value}>
-          {label}
-        </option>
-      ))}
+      <LabelOptions labels={PRESETS} />
     </NativeSelect>
   );
 }
@@ -61,11 +57,7 @@ function UnitSelect(props: Pick<ComponentProps<"select">, "id" | "className">) {
       {...props}
     >
       <option value="">All units</option>
-      {units.data?.map((unit) => (
-        <option key={unit.id} value={unit.id}>
-          {unit.name}
-        </option>
-      ))}
+      <RecordOptions rows={units.data} />
     </NativeSelect>
   );
 }

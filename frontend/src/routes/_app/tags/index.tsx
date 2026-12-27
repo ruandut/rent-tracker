@@ -2,12 +2,12 @@ import { createFileRoute } from "@tanstack/react-router";
 import { Lock, Plus } from "lucide-react";
 
 import { CrudDialog, useCrudDialog } from "@/components/crud-dialog";
-import { Field } from "@/components/form";
+import { FilterBar } from "@/components/filter-bar";
+import { Field, TextField } from "@/components/form";
 import { Money } from "@/components/money";
 import { EmptyState, flexCell, Page, TableSkeleton } from "@/components/page";
 import { swatchClass, TAG_COLORS, TagPill } from "@/components/tag-pill";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import {
   Table,
   TableBody,
@@ -16,7 +16,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { useList, useRemove, useSave } from "@/lib/api";
+import { useList, useRemove, useSave } from "@/lib/queries";
 import type { Tag } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -38,7 +38,7 @@ function TagsPage() {
 
   return (
     <Page
-      filters
+      filters={<FilterBar />}
       description="Label transactions to see where the money goes. Totals follow the filters."
       actions={
         <Button onClick={() => dialog.openNew()}>
@@ -108,14 +108,13 @@ function TagsPage() {
         onDelete={editing && !editing.is_system ? () => remove.mutate(editing.id) : undefined}
         deleteLabel={editing ? `the "${editing.name}" tag` : undefined}
       >
-        <Field label="Name" htmlFor="t-name">
-          <Input
-            id="t-name"
-            required
-            value={form.name}
-            onChange={(e) => set("name", e.target.value)}
-          />
-        </Field>
+        <TextField
+          id="t-name"
+          label="Name"
+          required
+          value={form.name}
+          onChange={(value) => set("name", value)}
+        />
         <Field label="Colour">
           <div className="flex flex-wrap gap-2">
             {Object.keys(TAG_COLORS).map((color) => (

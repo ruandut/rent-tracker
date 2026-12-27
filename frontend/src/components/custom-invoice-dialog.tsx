@@ -5,12 +5,18 @@ import { toast } from "sonner";
 
 import { DownloadInvoiceButton, EmailInvoiceButton, useUnpay } from "@/components/bill-invoices";
 import { CrudDialog } from "@/components/crud-dialog";
-import { Field, NativeSelect } from "@/components/form";
+import {
+  ChooseOption,
+  NativeSelect,
+  SelectField,
+  TextAreaField,
+  TextField,
+} from "@/components/form";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
-import { api, useAll, useRemove } from "@/lib/api";
-import { formatMoney, parseLocal, thisMonth, toIso, today } from "@/lib/format";
+import { api } from "@/lib/api";
+import { formatMoney, parseLocal, thisMonth, today, toIso } from "@/lib/format";
+import { useAll, useRemove } from "@/lib/queries";
 import type { Invoice, InvoiceTemplate, RentalUnit } from "@/lib/types";
 
 type Line = { description: string; quantity: string; unit_price: string; vat_rate: string };
@@ -167,98 +173,89 @@ export function CustomInvoiceDialog({
     >
       <fieldset disabled={paid} className="grid min-w-0 gap-4">
         <div className="grid gap-3 sm:grid-cols-2">
-          <Field label="For" htmlFor="ci-for">
-            <NativeSelect
-              id="ci-for"
-              required
-              value={form.for}
-              onChange={(e) => set("for", e.target.value)}
-            >
-              <option value="" disabled>
-                Choose…
+          <SelectField
+            id="ci-for"
+            label="For"
+            required
+            value={form.for}
+            onChange={(value) => set("for", value)}
+          >
+            <ChooseOption />
+            {units.data?.map((unit) => (
+              <option key={unit.id} value={unit.id}>
+                {unit.name}
+                {unit.tenant_name ? ` · ${unit.tenant_name}` : ""}
               </option>
-              {units.data?.map((unit) => (
-                <option key={unit.id} value={unit.id}>
-                  {unit.name}
-                  {unit.tenant_name ? ` · ${unit.tenant_name}` : ""}
-                </option>
-              ))}
-              <option value="other">Someone else</option>
-            </NativeSelect>
-          </Field>
-          <Field label="Invoice template" htmlFor="ci-template">
-            <NativeSelect
-              id="ci-template"
-              value={template}
-              onChange={(e) => {
-                setTemplateTouched(true);
-                set("template", e.target.value);
-              }}
-            >
-              {templates.data?.map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.name}
-                  {t.is_default && t.name !== "Default" ? " (default)" : ""}
-                </option>
-              ))}
-            </NativeSelect>
-          </Field>
+            ))}
+            <option value="other">Someone else</option>
+          </SelectField>
+          <SelectField
+            id="ci-template"
+            label="Invoice template"
+            value={template}
+            onChange={(value) => {
+              setTemplateTouched(true);
+              set("template", value);
+            }}
+          >
+            {templates.data?.map((t) => (
+              <option key={t.id} value={t.id}>
+                {t.name}
+                {t.is_default && t.name !== "Default" ? " (default)" : ""}
+              </option>
+            ))}
+          </SelectField>
         </div>
         {form.for === "other" && (
           <div className="grid gap-3 sm:grid-cols-2">
-            <Field label="Name" htmlFor="ci-name">
-              <Input
-                id="ci-name"
-                required
-                value={form.party_name}
-                onChange={(e) => set("party_name", e.target.value)}
-              />
-            </Field>
-            <Field label="Email (optional)" htmlFor="ci-email">
-              <Input
-                id="ci-email"
-                type="email"
-                value={form.party_email}
-                onChange={(e) => set("party_email", e.target.value)}
-              />
-            </Field>
-            <Field label="Address (optional)" htmlFor="ci-address" className="sm:col-span-2">
-              <Textarea
-                id="ci-address"
-                rows={2}
-                value={form.party_address}
-                onChange={(e) => set("party_address", e.target.value)}
-              />
-            </Field>
+            <TextField
+              id="ci-name"
+              label="Name"
+              required
+              value={form.party_name}
+              onChange={(value) => set("party_name", value)}
+            />
+            <TextField
+              id="ci-email"
+              label="Email (optional)"
+              type="email"
+              value={form.party_email}
+              onChange={(value) => set("party_email", value)}
+            />
+            <TextAreaField
+              id="ci-address"
+              label="Address (optional)"
+              fieldClassName="sm:col-span-2"
+              value={form.party_address}
+              onChange={(value) => set("party_address", value)}
+            />
           </div>
         )}
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-          <Field label="Month" htmlFor="ci-month" className="col-span-2 sm:col-span-1">
-            <Input
-              id="ci-month"
-              type="month"
-              required
-              value={form.month}
-              onChange={(e) => set("month", e.target.value)}
-            />
-          </Field>
-          <Field label="Invoice date" htmlFor="ci-issued">
-            <Input
-              id="ci-issued"
-              type="date"
-              required
-              value={form.issued_on}
-              onChange={(e) => set("issued_on", e.target.value)}
-            />
-          </Field>
-          <Field label="Due" htmlFor="ci-due">
-            <Input
-              id="ci-due"
-              type="date"
-              value={form.due_on}
-              onChange={(e) => set("due_on", e.target.value)}
-            />
-          </Field>
+          <TextField
+            id="ci-month"
+            label="Month"
+            fieldClassName="col-span-2 sm:col-span-1"
+            type="month"
+            required
+            value={form.month}
+            onChange={(value) => set("month", value)}
+          />
+          <TextField
+            id="ci-issued"
+            label="Invoice date"
+            type="date"
+            required
+            value={form.issued_on}
+            onChange={(value) => set("issued_on", value)}
+          />
+          <TextField
+            id="ci-due"
+            label="Due"
+            type="date"
+            value={form.due_on}
+            onChange={(value) => set("due_on", value)}
+          />
         </div>
 
         <div className="grid gap-2">
@@ -334,9 +331,12 @@ export function CustomInvoiceDialog({
           </div>
         </div>
 
-        <Field label="Notes (optional)" htmlFor="ci-notes">
-          <Input id="ci-notes" value={form.notes} onChange={(e) => set("notes", e.target.value)} />
-        </Field>
+        <TextField
+          id="ci-notes"
+          label="Notes (optional)"
+          value={form.notes}
+          onChange={(value) => set("notes", value)}
+        />
       </fieldset>
 
       {invoice && (

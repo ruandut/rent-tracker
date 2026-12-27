@@ -3,13 +3,13 @@ import { Plus } from "lucide-react";
 import { useState } from "react";
 
 import { CrudDialog, useCrudDialog } from "@/components/crud-dialog";
-import { Field } from "@/components/form";
+import { FilterBar } from "@/components/filter-bar";
+import { CheckField, TextAreaField, TextField } from "@/components/form";
 import { Money } from "@/components/money";
-import { issueDayLabel, RentDialog } from "@/components/rent-dialog";
 import { EmptyState, flexCell, Page, TableSkeleton } from "@/components/page";
+import { issueDayLabel, RentDialog } from "@/components/rent-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import {
   Table,
   TableBody,
@@ -18,9 +18,8 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { Textarea } from "@/components/ui/textarea";
-import { useAll, useList, useRemove, useSave } from "@/lib/api";
 import { formatMoney } from "@/lib/format";
+import { useAll, useList, useRemove, useSave } from "@/lib/queries";
 import type { RentalUnit, RentSchedule } from "@/lib/types";
 
 export const Route = createFileRoute("/_app/units/")({
@@ -58,7 +57,7 @@ function UnitsPage() {
 
   return (
     <Page
-      filters
+      filters={<FilterBar />}
       description="The properties you rent out. In/out totals follow the date filter. Set a unit's rent to have its invoice made every month."
       actions={
         <Button onClick={() => dialog.openNew()}>
@@ -144,56 +143,46 @@ function UnitsPage() {
         onDelete={editing ? () => remove.mutate(editing.id) : undefined}
         deleteLabel={editing?.name}
       >
-        <Field label="Name" htmlFor="u-name">
-          <Input
-            id="u-name"
-            required
-            value={form.name}
-            onChange={(e) => set("name", e.target.value)}
-          />
-        </Field>
-        <Field label="Address" htmlFor="u-address">
-          <Input
-            id="u-address"
-            value={form.address}
-            onChange={(e) => set("address", e.target.value)}
-          />
-        </Field>
+        <TextField
+          id="u-name"
+          label="Name"
+          required
+          value={form.name}
+          onChange={(value) => set("name", value)}
+        />
+        <TextField
+          id="u-address"
+          label="Address"
+          value={form.address}
+          onChange={(value) => set("address", value)}
+        />
         <div className="grid gap-3 sm:grid-cols-2">
-          <Field label="Tenant" htmlFor="u-tenant">
-            <Input
-              id="u-tenant"
-              placeholder="Who invoices go to"
-              value={form.tenant_name}
-              onChange={(e) => set("tenant_name", e.target.value)}
-            />
-          </Field>
-          <Field label="Tenant's email" htmlFor="u-tenant-email">
-            <Input
-              id="u-tenant-email"
-              type="email"
-              value={form.tenant_email}
-              onChange={(e) => set("tenant_email", e.target.value)}
-            />
-          </Field>
+          <TextField
+            id="u-tenant"
+            label="Tenant"
+            placeholder="Who invoices go to"
+            value={form.tenant_name}
+            onChange={(value) => set("tenant_name", value)}
+          />
+          <TextField
+            id="u-tenant-email"
+            label="Tenant's email"
+            type="email"
+            value={form.tenant_email}
+            onChange={(value) => set("tenant_email", value)}
+          />
         </div>
-        <label className="flex items-center gap-2 text-sm">
-          <input
-            type="checkbox"
-            className="size-4 accent-primary"
-            checked={form.is_active}
-            onChange={(e) => set("is_active", e.target.checked)}
-          />
-          Active
-        </label>
-        <Field label="Notes" htmlFor="u-notes">
-          <Textarea
-            id="u-notes"
-            rows={2}
-            value={form.notes}
-            onChange={(e) => set("notes", e.target.value)}
-          />
-        </Field>
+        <CheckField
+          label="Active"
+          checked={form.is_active}
+          onChange={(value) => set("is_active", value)}
+        />
+        <TextAreaField
+          id="u-notes"
+          label="Notes"
+          value={form.notes}
+          onChange={(value) => set("notes", value)}
+        />
       </CrudDialog>
     </Page>
   );

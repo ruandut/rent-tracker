@@ -1,11 +1,9 @@
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { toast } from "sonner";
+import { useQuery } from "@tanstack/react-query";
 
 import { noteMaintenance } from "@/lib/maintenance";
 import { queryClient } from "@/lib/query-client";
 import type { RealmRole } from "@/lib/types";
 import { refreshAccessToken, useAuth } from "@/stores/auth";
-import { useFilterParams } from "@/stores/filters";
 import { useRealm } from "@/stores/realm";
 
 export class ApiError extends Error {
@@ -94,69 +92,24 @@ export async function apiBlob(path: string): Promise<Blob> {
   return res.blob();
 }
 
-const withParams = (path: string, params: Record<string, string>) => {
-  const qs = new URLSearchParams(params).toString();
-  return qs ? `${path}?${qs}` : path;
-};
+/** A write with a JSON body. */
+export const send = <T>(method: "POST" | "PATCH" | "DELETE", path: string, body?: object) =>
+  api<T>(path, { method, body: body && JSON.stringify(body) });
 
-/**
- * A list endpoint, filtered by the shared date range + unit (and any `extra` params).
- * keepPreviousData: changing a filter keeps the current rows on screen until the new ones land.
- */
-export function useList<T>(resource: string, extra: Record<string, string> = {}) {
-  const params = { ...useFilterParams(), ...extra };
-  return useQuery({
-    queryKey: [resource, params],
-    queryFn: () => api<T[]>(withParams(`/api/${resource}/`, params)),
-    placeholderData: keepPreviousData,
+/** Public JSON: these calls must not carry an old session's token. */
+export async function publicApi<T>(path: string, body?: object): Promise<T> {
+  const res = await fetch(path, {
+    method: body ? "POST" : "GET",
+    headers: { "Content-Type": "application/json" },
+    body: body && JSON.stringify(body),
   });
+  await noteMaintenance(res);
+  const data = await res.json().catch(() => null);
+  if (!res.ok) throw new ApiError(res.status, data);
+  return data as T;
 }
 
-/** Same as useList but without the shared filters: for pickers that need every option. */
-export function useAll<T>(resource: string) {
-  return useQuery({ queryKey: [resource, "all"], queryFn: () => api<T[]>(`/api/${resource}/`) });
-}
-
-export function useFiltered<T>(path: string, key: string) {
-  const params = useFilterParams();
-  return useQuery({
-    queryKey: [key, params],
-    queryFn: () => api<T>(withParams(path, params)),
-    placeholderData: keepPreviousData,
-  });
-}
-
-/**
- * Create (no id) or update (with id). Every screen shows totals derived from transactions,
- * so a successful write simply invalidates everything rather than tracking dependencies.
- */
-export function useSave<T extends { id?: number }>(resource: string, label: string) {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: ({ id, ...body }: T) =>
-      api(id ? `/api/${resource}/${id}/` : `/api/${resource}/`, {
-        method: id ? "PATCH" : "POST",
-        body: JSON.stringify(body),
-      }),
-    onSuccess: (_data, vars) => {
-      toast.success(`${label} ${vars.id ? "updated" : "added"}`);
-      void queryClient.invalidateQueries();
-    },
-  });
-}
-
-export function useRemove(resource: string, label: string) {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (id: number) => api(`/api/${resource}/${id}/`, { method: "DELETE" }),
-    onSuccess: () => {
-      toast.success(`${label} deleted`);
-      void queryClient.invalidateQueries();
-    },
-    onError: (error) => toast.error(error.message),
-  });
-}
-
+export * from "@/lib/queries";
 export type RealmRef = { id: number; name: string; role: RealmRole };
 
 export type Me = {

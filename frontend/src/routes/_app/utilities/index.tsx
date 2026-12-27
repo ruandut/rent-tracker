@@ -3,11 +3,17 @@ import { Droplets, Plus, Zap } from "lucide-react";
 import { useState } from "react";
 
 import { CrudDialog, useCrudDialog } from "@/components/crud-dialog";
-import { Field, NativeSelect } from "@/components/form";
+import { FilterBar } from "@/components/filter-bar";
+import {
+  ChooseOption,
+  RecordOptions,
+  SelectField,
+  TextAreaField,
+  TextField,
+} from "@/components/form";
 import { EmptyState, flexCell, Page, Stat, TableSkeleton } from "@/components/page";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import {
   Table,
   TableBody,
@@ -17,10 +23,9 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Textarea } from "@/components/ui/textarea";
-import { useAll, useList, useRemove, useSave } from "@/lib/api";
 import { formatMoney, formatMonth, formatNumber, thisMonth } from "@/lib/format";
-import { UTILITY_KINDS, type RentalUnit, type UtilityKind, type UtilityReading } from "@/lib/types";
+import { useAll, useList, useRemove, useSave } from "@/lib/queries";
+import { type RentalUnit, UTILITY_KINDS, type UtilityKind, type UtilityReading } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { useFilters } from "@/stores/filters";
 
@@ -85,7 +90,7 @@ function UtilitiesPage() {
 
   return (
     <Page
-      filters
+      filters={<FilterBar />}
       description="Monthly usage per unit, from the municipal bill or your own meter readings."
       actions={
         <Button
@@ -197,86 +202,72 @@ function UtilitiesPage() {
         deleteLabel="this reading"
       >
         <div className="grid grid-cols-2 gap-3">
-          <Field label="Utility" htmlFor="r-kind">
-            <NativeSelect
-              id="r-kind"
-              value={form.kind}
-              onChange={(e) => set("kind", e.target.value as UtilityKind)}
-            >
-              {Object.entries(UTILITY_KINDS).map(([value, { label }]) => (
-                <option key={value} value={value}>
-                  {label}
-                </option>
-              ))}
-            </NativeSelect>
-          </Field>
-          <Field label="Month" htmlFor="r-month">
-            <Input
-              id="r-month"
-              type="month"
-              required
-              value={form.month}
-              onChange={(e) => set("month", e.target.value)}
-            />
-          </Field>
-        </div>
-        <Field label="Rental unit" htmlFor="r-unit">
-          <NativeSelect
-            id="r-unit"
-            required
-            value={form.rental_unit}
-            onChange={(e) => set("rental_unit", e.target.value)}
+          <SelectField
+            id="r-kind"
+            label="Utility"
+            value={form.kind}
+            onChange={(value) => set("kind", value as UtilityKind)}
           >
-            <option value="" disabled>
-              Choose…
-            </option>
-            {units.data?.map((u) => (
-              <option key={u.id} value={u.id}>
-                {u.name}
+            {Object.entries(UTILITY_KINDS).map(([value, { label }]) => (
+              <option key={value} value={value}>
+                {label}
               </option>
             ))}
-          </NativeSelect>
-        </Field>
-        <div className="grid grid-cols-3 gap-3">
-          <Field label={`Usage (${UTILITY_KINDS[form.kind].unit})`} htmlFor="r-usage">
-            <Input
-              id="r-usage"
-              type="number"
-              step="0.01"
-              min="0"
-              required
-              value={form.usage}
-              onChange={(e) => set("usage", e.target.value)}
-            />
-          </Field>
-          <Field label="Cost (R)" htmlFor="r-cost">
-            <Input
-              id="r-cost"
-              type="number"
-              step="0.01"
-              min="0"
-              value={form.cost}
-              onChange={(e) => set("cost", e.target.value)}
-            />
-          </Field>
-          <Field label="Meter reading" htmlFor="r-meter">
-            <Input
-              id="r-meter"
-              type="number"
-              step="0.01"
-              value={form.meter_reading}
-              onChange={(e) => set("meter_reading", e.target.value)}
-            />
-          </Field>
-        </div>
-        <Field label="Notes" htmlFor="r-notes">
-          <Textarea
-            id="r-notes"
-            rows={2}
-            value={form.notes}
-            onChange={(e) => set("notes", e.target.value)}
+          </SelectField>
+          <TextField
+            id="r-month"
+            label="Month"
+            type="month"
+            required
+            value={form.month}
+            onChange={(value) => set("month", value)}
           />
-        </Field>
+        </div>
+        <SelectField
+          id="r-unit"
+          label="Rental unit"
+          required
+          value={form.rental_unit}
+          onChange={(value) => set("rental_unit", value)}
+        >
+          <ChooseOption />
+          <RecordOptions rows={units.data} />
+        </SelectField>
+        <div className="grid grid-cols-3 gap-3">
+          <TextField
+            id="r-usage"
+            label={`Usage (${UTILITY_KINDS[form.kind].unit})`}
+            type="number"
+            step="0.01"
+            min="0"
+            required
+            value={form.usage}
+            onChange={(value) => set("usage", value)}
+          />
+          <TextField
+            id="r-cost"
+            label="Cost (R)"
+            type="number"
+            step="0.01"
+            min="0"
+            value={form.cost}
+            onChange={(value) => set("cost", value)}
+          />
+          <TextField
+            id="r-meter"
+            label="Meter reading"
+            type="number"
+            step="0.01"
+            value={form.meter_reading}
+            onChange={(value) => set("meter_reading", value)}
+          />
+        </div>
+        <TextAreaField
+          id="r-notes"
+          label="Notes"
+          value={form.notes}
+          onChange={(value) => set("notes", value)}
+        />
       </CrudDialog>
     </Page>
   );

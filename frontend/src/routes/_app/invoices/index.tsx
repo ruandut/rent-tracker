@@ -17,10 +17,10 @@ import {
 } from "@/components/bill-invoices";
 import { CrudDialog } from "@/components/crud-dialog";
 import { CustomInvoiceDialog } from "@/components/custom-invoice-dialog";
-import { Field, NativeSelect } from "@/components/form";
+import { FilterBar } from "@/components/filter-bar";
+import { NativeSelect, TextField } from "@/components/form";
 import { EmptyState, flexCell, Page, Stat, TableSkeleton } from "@/components/page";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import {
   Table,
   TableBody,
@@ -29,8 +29,9 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { api, useList, useRemove } from "@/lib/api";
+import { api } from "@/lib/api";
 import { formatMoney, formatMonth, today } from "@/lib/format";
+import { useList, useRemove } from "@/lib/queries";
 import type { Invoice } from "@/lib/types";
 
 export const Route = createFileRoute("/_app/invoices/")({
@@ -69,7 +70,7 @@ function InvoicesPage() {
 
   return (
     <Page
-      filters
+      filters={<FilterBar />}
       description="Each unit's monthly rent, each share of the municipal bills, and invoices you make by hand. A bill's invoices change only through the bill."
       actions={
         <div className="flex flex-wrap gap-2">
@@ -292,38 +293,38 @@ function RentInvoiceDialog({
     >
       <fieldset disabled={paid} className="grid gap-4">
         <div className="grid gap-3 sm:grid-cols-2">
-          <Field label="Rent" htmlFor="ri-amount">
-            <Input
-              id="ri-amount"
-              type="number"
-              inputMode="decimal"
-              min="0"
-              step="0.01"
-              required
-              value={form.amount}
-              onChange={(e) => set("amount", e.target.value)}
-            />
-          </Field>
-          <Field label="Due" htmlFor="ri-due">
-            <Input
-              id="ri-due"
-              type="date"
-              value={form.due_on}
-              onChange={(e) => set("due_on", e.target.value)}
-            />
-          </Field>
-        </div>
-        <Field label="Invoice line" htmlFor="ri-description">
-          <Input
-            id="ri-description"
+          <TextField
+            id="ri-amount"
+            label="Rent"
+            type="number"
+            inputMode="decimal"
+            min="0"
+            step="0.01"
             required
-            value={form.description}
-            onChange={(e) => set("description", e.target.value)}
+            value={form.amount}
+            onChange={(value) => set("amount", value)}
           />
-        </Field>
-        <Field label="Notes" htmlFor="ri-notes">
-          <Input id="ri-notes" value={form.notes} onChange={(e) => set("notes", e.target.value)} />
-        </Field>
+          <TextField
+            id="ri-due"
+            label="Due"
+            type="date"
+            value={form.due_on}
+            onChange={(value) => set("due_on", value)}
+          />
+        </div>
+        <TextField
+          id="ri-description"
+          label="Invoice line"
+          required
+          value={form.description}
+          onChange={(value) => set("description", value)}
+        />
+        <TextField
+          id="ri-notes"
+          label="Notes"
+          value={form.notes}
+          onChange={(value) => set("notes", value)}
+        />
       </fieldset>
       <div className="-ml-9">
         <InvoiceLines invoice={invoice} />

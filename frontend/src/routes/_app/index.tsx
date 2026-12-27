@@ -1,14 +1,15 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { ArrowDownLeft, ArrowUpRight, PiggyBank, Wallet } from "lucide-react";
 
+import { FilterBar } from "@/components/filter-bar";
 import { EmptyState, Page, Stat } from "@/components/page";
 import { swatchClass } from "@/components/tag-pill";
-import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
 import { TransactionTable } from "@/features/transactions/transaction-table";
-import { useFiltered } from "@/lib/api";
 import { formatMoney, formatMonth } from "@/lib/format";
-import { PAYMENT_METHOD_KINDS, type Dashboard } from "@/lib/types";
+import { useFiltered } from "@/lib/queries";
+import { type Dashboard, PAYMENT_METHOD_KINDS } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/_app/")({
@@ -17,11 +18,11 @@ export const Route = createFileRoute("/_app/")({
 });
 
 function DashboardPage() {
-  const { data } = useFiltered<Dashboard>("/api/dashboard/", "dashboard");
+  const { data } = useFiltered<Dashboard>("dashboard");
 
   if (!data) {
     return (
-      <Page filters>
+      <Page filters={<FilterBar />}>
         <div className="grid gap-4 sm:grid-cols-3">
           {[0, 1, 2].map((i) => (
             <Skeleton key={i} className="h-28 rounded-xl" />
@@ -38,7 +39,7 @@ function DashboardPage() {
   const listBalances = (accounts: Dashboard["accounts"]) =>
     accounts.map((a) => `${a.name}: ${formatMoney(a.balance)}`).join(" · ");
   return (
-    <Page filters description="Where the rental money is, and where it went.">
+    <Page filters={<FilterBar />} description="Where the rental money is, and where it went.">
       <div
         className={cn(
           "grid gap-4",

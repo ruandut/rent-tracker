@@ -4,13 +4,12 @@ import { ArrowDown, Home, KeyRound } from "lucide-react";
 import { useRef, useState } from "react";
 
 import { Altcha, type AltchaHandle } from "@/components/altcha";
-import { Field } from "@/components/form";
+import { TextField } from "@/components/form";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
 import { Walkthrough } from "@/features/showcase/walkthrough";
-import { keyError, getCredential, webauthnAvailable } from "@/lib/webauthn";
+import { getCredential, keyError, webauthnAvailable } from "@/lib/webauthn";
 import {
   finishLogin,
   isLoggedIn,
@@ -104,25 +103,23 @@ function LoginPage() {
                 if (captcha) signIn.mutate(captcha);
               }}
             >
-              <Field label="Username" htmlFor="username">
-                <Input
-                  id="username"
-                  autoComplete="username"
-                  value={username}
-                  onChange={(e) => setUsername(e.target.value)}
-                  required
-                />
-              </Field>
-              <Field label="Password" htmlFor="password">
-                <Input
-                  id="password"
-                  type="password"
-                  autoComplete="current-password"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  required
-                />
-              </Field>
+              <TextField
+                id="username"
+                label="Username"
+                autoComplete="username"
+                value={username}
+                required
+                onChange={setUsername}
+              />
+              <TextField
+                id="password"
+                label="Password"
+                type="password"
+                autoComplete="current-password"
+                value={password}
+                required
+                onChange={setPassword}
+              />
               <Altcha ref={altcha} onChange={setCaptcha} />
               {notice && !signIn.error && <p className="text-sm text-destructive">{notice}</p>}
               {signIn.error && <p className="text-sm text-destructive">{signIn.error.message}</p>}
@@ -191,9 +188,9 @@ function SecondStepForm({
           <p className="text-center text-xs text-muted-foreground">or enter a code</p>
         </>
       )}
-      <Field
+      <TextField
+        id="code"
         label={hasApp ? "Authentication code" : "Recovery code"}
-        htmlFor="code"
         hint={
           hasApp
             ? "The 6-digit code from your authenticator app, or one of your recovery codes."
@@ -201,16 +198,12 @@ function SecondStepForm({
               ? "Security keys only work on this site's https address. Use a recovery code here."
               : "One of the recovery codes you saved."
         }
-      >
-        <Input
-          id="code"
-          autoComplete="one-time-code"
-          inputMode={hasApp ? "numeric" : "text"}
-          autoFocus={!canUseKey}
-          value={code}
-          onChange={(e) => setCode(e.target.value)}
-        />
-      </Field>
+        autoComplete="one-time-code"
+        inputMode={hasApp ? "numeric" : "text"}
+        autoFocus={!canUseKey}
+        value={code}
+        onChange={setCode}
+      />
       {finish.error && <p className="text-sm text-destructive">{finish.error.message}</p>}
       <Button
         type="submit"

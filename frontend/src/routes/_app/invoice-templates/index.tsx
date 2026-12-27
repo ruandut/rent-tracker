@@ -3,11 +3,10 @@ import { Plus } from "lucide-react";
 import { toast } from "sonner";
 
 import { CrudDialog, useCrudDialog } from "@/components/crud-dialog";
-import { Field, NativeSelect } from "@/components/form";
+import { SelectField, TextAreaField, TextField } from "@/components/form";
 import { EmptyState, flexCell, Page, TableSkeleton } from "@/components/page";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import {
   Table,
   TableBody,
@@ -16,8 +15,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { Textarea } from "@/components/ui/textarea";
-import { useAll, useRemove, useSave } from "@/lib/api";
+import { useAll, useRemove, useSave } from "@/lib/queries";
 import type { InvoiceTemplate, PaymentMethod, RentalUnit } from "@/lib/types";
 
 export const Route = createFileRoute("/_app/invoice-templates/")({
@@ -91,14 +89,13 @@ function InvoiceTemplatesPage() {
     );
 
   const text = (key: (typeof TEXT_FIELDS)[number], label: string, type = "text") => (
-    <Field label={label} htmlFor={`it-${key}`}>
-      <Input
-        id={`it-${key}`}
-        type={type}
-        value={form[key]}
-        onChange={(e) => set(key, e.target.value)}
-      />
-    </Field>
+    <TextField
+      id={`it-${key}`}
+      label={label}
+      type={type}
+      value={form[key]}
+      onChange={(value) => set(key, value)}
+    />
   );
 
   return (
@@ -176,14 +173,13 @@ function InvoiceTemplatesPage() {
         onDelete={editing && !editing.is_default ? () => remove.mutate(editing.id) : undefined}
         deleteLabel={editing?.name}
       >
-        <Field label="Template name" htmlFor="it-name">
-          <Input
-            id="it-name"
-            required
-            value={form.name}
-            onChange={(e) => set("name", e.target.value)}
-          />
-        </Field>
+        <TextField
+          id="it-name"
+          label="Template name"
+          required
+          value={form.name}
+          onChange={(value) => set("name", value)}
+        />
 
         <fieldset className="grid gap-2">
           <legend className="mb-1 text-sm font-medium">For these units</legend>
@@ -224,36 +220,38 @@ function InvoiceTemplatesPage() {
 
         <h4 className="text-sm font-medium">From</h4>
         {text("from_name", "Name")}
-        <Field label="Address" htmlFor="it-from_address">
-          <Textarea
-            id="it-from_address"
-            rows={3}
-            value={form.from_address}
-            onChange={(e) => set("from_address", e.target.value)}
-          />
-        </Field>
+        <TextAreaField
+          id="it-from_address"
+          label="Address"
+          rows={3}
+          value={form.from_address}
+          onChange={(value) => set("from_address", value)}
+        />
         <div className="grid gap-3 sm:grid-cols-2">
           {text("email", "Email", "email")}
           {text("phone", "Phone", "tel")}
         </div>
 
         <h4 className="text-sm font-medium">Where tenants pay</h4>
-        <Field label="Fill from payment method" htmlFor="it-method">
-          <NativeSelect id="it-method" value="" onChange={(e) => fillFrom(e.target.value)}>
-            <option value="">
-              {methods.data?.some(isBankAccount)
-                ? "Choose a bank account…"
-                : "No bank accounts under Payment methods"}
+        <SelectField
+          id="it-method"
+          label="Fill from payment method"
+          value=""
+          onChange={(value) => fillFrom(value)}
+        >
+          <option value="">
+            {methods.data?.some(isBankAccount)
+              ? "Choose a bank account…"
+              : "No bank accounts under Payment methods"}
+          </option>
+          {methods.data?.filter(isBankAccount).map((method) => (
+            <option key={method.id} value={method.id}>
+              {method.name}
+              {method.institution ? ` · ${method.institution}` : ""}
+              {method.last4 ? ` · ••${method.last4}` : ""}
             </option>
-            {methods.data?.filter(isBankAccount).map((method) => (
-              <option key={method.id} value={method.id}>
-                {method.name}
-                {method.institution ? ` · ${method.institution}` : ""}
-                {method.last4 ? ` · ••${method.last4}` : ""}
-              </option>
-            ))}
-          </NativeSelect>
-        </Field>
+          ))}
+        </SelectField>
         <div className="grid gap-3 sm:grid-cols-2">
           {text("bank_name", "Bank")}
           {text("account_holder", "Account holder")}
@@ -261,15 +259,13 @@ function InvoiceTemplatesPage() {
           {text("branch_code", "Branch code")}
           {text("account_type", "Account type")}
         </div>
-        <Field label="Note at the bottom" htmlFor="it-footer">
-          <Textarea
-            id="it-footer"
-            rows={2}
-            placeholder="e.g. Send proof of payment to …"
-            value={form.footer}
-            onChange={(e) => set("footer", e.target.value)}
-          />
-        </Field>
+        <TextAreaField
+          id="it-footer"
+          label="Note at the bottom"
+          placeholder="e.g. Send proof of payment to …"
+          value={form.footer}
+          onChange={(value) => set("footer", value)}
+        />
       </CrudDialog>
     </Page>
   );

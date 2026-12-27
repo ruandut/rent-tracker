@@ -3,11 +3,19 @@ import { Plus } from "lucide-react";
 import { useState } from "react";
 
 import { CrudDialog, useCrudDialog } from "@/components/crud-dialog";
-import { Field, NativeSelect } from "@/components/form";
+import { FilterBar } from "@/components/filter-bar";
+import {
+  ChooseOption,
+  LabelOptions,
+  NativeSelect,
+  RecordOptions,
+  SelectField,
+  TextAreaField,
+  TextField,
+} from "@/components/form";
 import { EmptyState, flexCell, Page, Stat, TableSkeleton } from "@/components/page";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import {
   Table,
   TableBody,
@@ -16,9 +24,8 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { Textarea } from "@/components/ui/textarea";
-import { useAll, useList, useRemove, useSave } from "@/lib/api";
 import { formatMoney, formatMonth, thisMonth } from "@/lib/format";
+import { useAll, useList, useRemove, useSave } from "@/lib/queries";
 import {
   CHARGE_CATEGORIES,
   type ChargeCategory,
@@ -87,7 +94,7 @@ function ChargesPage() {
 
   return (
     <Page
-      filters
+      filters={<FilterBar />}
       description="What the municipality (or body corporate) bills each unit per month."
       actions={
         <Button
@@ -118,11 +125,7 @@ function ChargesPage() {
         onChange={(e) => setCategory(e.target.value)}
       >
         <option value="">All categories</option>
-        {Object.entries(CHARGE_CATEGORIES).map(([value, label]) => (
-          <option key={value} value={value}>
-            {label}
-          </option>
-        ))}
+        <LabelOptions labels={CHARGE_CATEGORIES} />
       </NativeSelect>
 
       {isPending && !rows ? (
@@ -208,76 +211,59 @@ function ChargesPage() {
         deleteLabel="this charge"
       >
         <div className="grid grid-cols-2 gap-3">
-          <Field label="Category" htmlFor="c-category">
-            <NativeSelect
-              id="c-category"
-              value={form.category}
-              onChange={(e) => set("category", e.target.value as ChargeCategory)}
-            >
-              {Object.entries(CHARGE_CATEGORIES).map(([value, label]) => (
-                <option key={value} value={value}>
-                  {label}
-                </option>
-              ))}
-            </NativeSelect>
-          </Field>
-          <Field label="Month" htmlFor="c-month">
-            <Input
-              id="c-month"
-              type="month"
-              required
-              value={form.month}
-              onChange={(e) => set("month", e.target.value)}
-            />
-          </Field>
+          <SelectField
+            id="c-category"
+            label="Category"
+            value={form.category}
+            onChange={(value) => set("category", value as ChargeCategory)}
+          >
+            <LabelOptions labels={CHARGE_CATEGORIES} />
+          </SelectField>
+          <TextField
+            id="c-month"
+            label="Month"
+            type="month"
+            required
+            value={form.month}
+            onChange={(value) => set("month", value)}
+          />
         </div>
         <div className="grid grid-cols-2 gap-3">
-          <Field label="Charged to" htmlFor="c-unit">
-            <NativeSelect
-              id="c-unit"
-              required
-              value={form.rental_unit}
-              onChange={(e) => set("rental_unit", e.target.value)}
-            >
-              <option value="" disabled>
-                Choose…
-              </option>
-              {units.data?.map((u) => (
-                <option key={u.id} value={u.id}>
-                  {u.name}
-                </option>
-              ))}
-              <option value="owner">Owner</option>
-            </NativeSelect>
-          </Field>
-          <Field label="Amount (R)" htmlFor="c-amount">
-            <Input
-              id="c-amount"
-              type="number"
-              step="0.01"
-              min="0"
-              required
-              value={form.amount}
-              onChange={(e) => set("amount", e.target.value)}
-            />
-          </Field>
+          <SelectField
+            id="c-unit"
+            label="Charged to"
+            required
+            value={form.rental_unit}
+            onChange={(value) => set("rental_unit", value)}
+          >
+            <ChooseOption />
+            <RecordOptions rows={units.data} />
+            <option value="owner">Owner</option>
+          </SelectField>
+          <TextField
+            id="c-amount"
+            label="Amount (R)"
+            type="number"
+            step="0.01"
+            min="0"
+            required
+            value={form.amount}
+            onChange={(value) => set("amount", value)}
+          />
         </div>
-        <Field label="Description" htmlFor="c-description">
-          <Input
-            id="c-description"
-            placeholder="Account number, bill reference…"
-            value={form.description}
-            onChange={(e) => set("description", e.target.value)}
-          />
-        </Field>
-        <Field label="Notes" htmlFor="c-notes">
-          <Textarea
-            id="c-notes"
-            rows={2}
-            value={form.notes}
-            onChange={(e) => set("notes", e.target.value)}
-          />
-        </Field>
+        <TextField
+          id="c-description"
+          label="Description"
+          placeholder="Account number, bill reference…"
+          value={form.description}
+          onChange={(value) => set("description", value)}
+        />
+        <TextAreaField
+          id="c-notes"
+          label="Notes"
+          value={form.notes}
+          onChange={(value) => set("notes", value)}
+        />
       </CrudDialog>
     </Page>
   );
