@@ -1,12 +1,14 @@
 from django.contrib import admin
 
+from apps.realms.admin import TenantAdmin
+
 from .models import Beneficiary, PaymentMethod, RentalUnit, Tag, Transaction
 
 admin.site.register([RentalUnit, PaymentMethod, Beneficiary, Tag])
 
 
 @admin.register(Transaction)
-class TransactionAdmin(admin.ModelAdmin):
+class TransactionAdmin(TenantAdmin):
     list_display = [
         "date",
         "kind",

@@ -164,6 +164,10 @@ the real bill: any number of units, and other municipalities' bills too.
   reserved key, an unknown destination)
 - Then it's refused
 
+### AT-0004-30 — There is always a default template
+- When I switch the default template off
+- Then it's refused, and it stays the default
+
 ## Decisions
 - Manual logging over AI for now (2026-11-06); AI or PDF reading can fill this same model later.
 - George's electricity is prepaid: the bill shows fees but no kWh.
@@ -174,6 +178,11 @@ the real bill: any number of units, and other municipalities' bills too.
   George's template, `signals.py`),
   `apps/utilities/services.py` (`sync_bill`). **Frontend:** `src/routes/_app/bills/`,
   `src/routes/_app/templates/`.
+- **One default:** `RealmTemplate` (`apps/realms/models.py`) keeps it, for bill and invoice
+  templates alike. Only the API could lose it before; a realm that did gets one back the next time
+  one of its templates is saved.
+- **In the Django admin** bills are to look at and delete: an edit there would leave their
+  invoices, readings and charges behind.
 - **Tests:** `apps/bills/test_bills.py`; realm isolation (templates, units, attachments,
   account months per realm) in `apps/realms/test_isolation.py`.
 - Same change: each screen's name in the header, and filters moved into the screens that use

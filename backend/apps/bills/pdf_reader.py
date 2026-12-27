@@ -67,6 +67,9 @@ DETAILED_STATEMENT = "George detailed statement"
 class ReadError(UserFacingError):
     """The file can't be read as a bill. The message is for the person uploading it."""
 
+    def __init__(self, message: str):
+        super().__init__(message, field="file")
+
 
 def money(text: str) -> Decimal:
     negative = text.startswith("(") or "-" in text

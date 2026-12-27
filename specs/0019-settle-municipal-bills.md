@@ -196,9 +196,9 @@ Built as designed. Details the design left open:
   it's needed. Passing `timezone.localdate` itself was captured at import, so a test that fakes
   the date could leak into later ones, depending on the order they ran in.
 
-- **Code:** `apps/bills/payments.py` (linking, what's offered, the status filter, the guard on
-  linked ledger payments), `models.py` (`BillPayment`, `Bill.settled_on` and the amounts and
-  status worked out from them), `serializers.py`, `views.py`, migration
+- **Code:** `apps/bills/services.py` (linking, and the guard on linked ledger payments),
+  `querysets.py` (the status filter), `models.py` (`BillPayment`, `Bill.settled_on`, the amounts
+  and status worked out from them, and what's offered), `serializers.py`, `views.py`, migration
   `bills.0009_bill_payments`. Frontend: `src/components/bill-payments.tsx` (the bill page's
   section, its dialogs, the status chip, and the transaction dialog's Municipal bill section),
   `src/routes/_app/bills/index.tsx`.

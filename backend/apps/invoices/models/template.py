@@ -1,15 +1,14 @@
 from __future__ import annotations
 
-from django.db import models, transaction
+from django.db import models
 
-from apps.core.errors import UserFacingError
 from apps.ledger.models import RentalUnit
-from apps.realms.models import TenantModel
+from apps.realms.models import RealmTemplate
 
 from ..querysets import InvoiceTemplateQuerySet
 
 
-class InvoiceTemplate(TenantModel):
+class InvoiceTemplate(RealmTemplate):
     """What a unit's invoices say about who they're from and where to pay.
 
     Each realm has a default template, used for units no other template names and for the
@@ -17,7 +16,6 @@ class InvoiceTemplate(TenantModel):
     """
 
     name = models.CharField(max_length=100)
-    is_default = models.BooleanField(default=False)
     rental_units = models.ManyToManyField(RentalUnit, blank=True, related_name="invoice_templates")
     from_name = models.CharField("invoices from", max_length=150, blank=True)
     from_address = models.TextField(blank=True)
@@ -53,23 +51,3 @@ class InvoiceTemplate(TenantModel):
     @property
     def has_payment_details(self) -> bool:
         return bool(self.bank_name and self.account_number)
-
-    @transaction.atomic
-    def save(self, *args, **kwargs):
-        """Keeps exactly one default: a new one takes over, and the last one can't step down."""
-        others = InvoiceTemplate.objects.in_realm(self.realm_id).exclude(pk=self.pk)
-        if self.is_default:
-            # The old one first: the database allows only one at a time.
-            others.filter(is_default=True).update(is_default=False)
-        elif not others.filter(is_default=True).exists():
-            raise UserFacingError(
-                "Make another template the default instead; there's always one.", field="is_default"
-            )
-        super().save(*args, **kwargs)
-
-    def delete(self, *args, **kwargs):
-        if self.is_default:
-            raise UserFacingError(
-                "This is the default template. Make another one the default first."
-            )
-        return super().delete(*args, **kwargs)

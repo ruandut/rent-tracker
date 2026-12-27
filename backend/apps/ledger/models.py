@@ -11,6 +11,8 @@ from django.db.models.functions import Coalesce
 
 from apps.realms.models import TenantModel
 
+from .signals import transaction_changing
+
 ZERO = Decimal("0.00")
 
 
@@ -177,3 +179,8 @@ class Transaction(TenantModel):
 
     def __str__(self):
         return f"{self.date} {self.kind} {self.amount} {self.description}"
+
+    def save(self, *args, **kwargs):
+        if self.pk:
+            transaction_changing.send(sender=Transaction, transaction=self)
+        super().save(*args, **kwargs)

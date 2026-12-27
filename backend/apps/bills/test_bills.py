@@ -26,7 +26,7 @@ def line(section, excl, vat="0", **extra):
 def body(units, **overrides):
     main, flat = units
     return {
-        "template": BillTemplate.objects.get(is_default=True).id,
+        "template": BillTemplate.objects.across_realms().get(is_default=True).id,
         "period": "2026-10-23",
         "account_number": "1001",
         "stated_total": "1059.98",
@@ -190,7 +190,7 @@ def test_at_0004_12_a_reading_typed_by_hand_is_never_overwritten(api, units, rea
     assert res.status_code == 400
     assert "already has water logged" in res.json()["detail"]
     # The failed save rolls back whole: no half-written bill.
-    assert not Bill.objects.exists()
+    assert not Bill.objects.across_realms().exists()
     manual.refresh_from_db()
     assert manual.usage == 5
 
@@ -385,7 +385,7 @@ def test_at_0004_23_a_line_uses_a_section_of_its_template(api, units):
 
 def test_at_0004_24_editing_a_template_leaves_logged_bills_alone(api, units):
     bill = api.post(URL, custom_body(units), format="json").json()
-    template = BillTemplate.objects.get(pk=bill["template"])
+    template = BillTemplate.objects.across_realms().get(pk=bill["template"])
     changed = custom_definition()
     changed["sections"] = changed["sections"][1:]
     res = api.patch(f"/api/bill-templates/{template.id}/", {"definition": changed}, format="json")
@@ -423,12 +423,12 @@ def test_at_0004_26_deleting_a_template_keeps_its_bills(api, units):
 
 
 def test_at_0004_27_the_default_template_cannot_be_deleted(api):
-    default = BillTemplate.objects.get(is_default=True)
+    default = BillTemplate.objects.across_realms().get(is_default=True)
     assert api.delete(f"/api/bill-templates/{default.id}/").status_code == 400
 
 
 def test_at_0004_28_one_default_template_at_a_time(api):
-    old = BillTemplate.objects.get(is_default=True)
+    old = BillTemplate.objects.across_realms().get(is_default=True)
     res = api.post(
         "/api/bill-templates/",
         {"name": "New", "is_default": True, "definition": custom_definition()},
@@ -437,6 +437,24 @@ def test_at_0004_28_one_default_template_at_a_time(api):
     assert res.status_code == 201, res.json()
     old.refresh_from_db()
     assert not old.is_default
+
+
+def test_at_0004_30_there_is_always_a_default_template(api, realm):
+    default = BillTemplate.objects.in_realm(realm).get()
+    url = f"/api/bill-templates/{default.id}/"
+    res = api.patch(url, {"is_default": False}, format="json")
+    assert res.status_code == 400
+    assert "Make another template the default instead" in res.json()["is_default"][0]
+    default.refresh_from_db()
+    assert default.is_default
+
+
+def test_a_realm_that_lost_its_default_gets_one_back(api, realm):
+    BillTemplate.objects.in_realm(realm).update(is_default=False)
+    body = {"name": "New", "definition": custom_definition()}
+    assert api.post("/api/bill-templates/", body, format="json").json()["is_default"]
+    body["name"] = "Newer"
+    assert not api.post("/api/bill-templates/", body, format="json").json()["is_default"]
 
 
 @pytest.mark.parametrize(

@@ -8,8 +8,10 @@ import uuid
 from datetime import timedelta
 
 from django.conf import settings
-from django.db import models
+from django.db import models, transaction
 from django.utils import timezone
+
+from apps.core.errors import UserFacingError
 
 
 class Realm(models.Model):
@@ -34,6 +36,40 @@ class TenantModel(models.Model):
 
     class Meta:
         abstract = True
+
+
+class RealmTemplate(TenantModel):
+    """Base for templates of which each realm has exactly one default: a new one takes over, and
+    the last one can't step down or be deleted. The model adds the database constraint, and its
+    `objects` extends TenantQuerySet.
+    """
+
+    is_default = models.BooleanField(default=False)
+
+    class Meta:
+        abstract = True
+
+    @transaction.atomic
+    def save(self, *args, **kwargs):
+        defaults = type(self).objects.in_realm(self.realm_id).filter(is_default=True)
+        others = defaults.exclude(pk=self.pk)
+        if self.is_default:
+            # The old one first: the database allows only one at a time.
+            others.update(is_default=False)
+        elif defaults.filter(pk=self.pk).exists():
+            raise UserFacingError(
+                "Make another template the default instead; there's always one.", field="is_default"
+            )
+        elif not others.exists():
+            self.is_default = True  # A realm that has none gets one.
+        super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        if self.is_default:
+            raise UserFacingError(
+                "This is the default template. Make another one the default first."
+            )
+        return super().delete(*args, **kwargs)
 
 
 class RealmMembership(models.Model):

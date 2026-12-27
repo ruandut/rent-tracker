@@ -81,7 +81,7 @@ def bill_pdf(text: str = STATEMENT) -> bytes:
 
 
 def upload(api, data: bytes = None, name="bill.pdf", template=None):
-    template = template or BillTemplate.objects.get(is_default=True)
+    template = template or BillTemplate.objects.across_realms().get(is_default=True)
     file = SimpleUploadedFile(name, bill_pdf() if data is None else data)
     return api.post(URL, {"file": file, "template": template.id}, format="multipart")
 
@@ -175,7 +175,7 @@ def test_at_0011_05_a_service_with_no_section_is_flagged():
 
 
 def test_at_0011_06_an_existing_bill_for_the_month_is_pointed_out(api, realm):
-    template = BillTemplate.objects.get(is_default=True)
+    template = BillTemplate.objects.across_realms().get(is_default=True)
     draft = upload(api).json()
     unit = RentalUnit.objects.create(realm=realm, name="Main")
     body = {
@@ -209,7 +209,7 @@ def test_at_0011_08_a_scan_without_text_is_refused():
 
 
 def test_at_0011_09_a_draft_saves_as_is(api, realm):
-    template = BillTemplate.objects.get(is_default=True)
+    template = BillTemplate.objects.across_realms().get(is_default=True)
     draft = upload(api).json()
     unit = RentalUnit.objects.create(realm=realm, name="Main")
     body = {
@@ -287,7 +287,7 @@ def test_at_0011_12_a_split_draft_feeds_each_units_readings(api, linked):
     house, flat = linked
     draft = upload(api).json()
     body = {
-        "template": BillTemplate.objects.get(is_default=True).id,
+        "template": BillTemplate.objects.across_realms().get(is_default=True).id,
         "period": draft["period"],
         **draft["values"],
         "units": draft["units"],
@@ -303,7 +303,7 @@ def test_at_0011_12_a_split_draft_feeds_each_units_readings(api, linked):
 
 
 def test_at_0011_13_until_every_meter_is_linked_it_stays_one_share(api, linked):
-    Meter.objects.get(number="CA2").delete()
+    Meter.objects.across_realms().get(number="CA2").delete()
     draft = upload(api).json()
     # One share to split by hand, and the owner's journals.
     assert [(unit["rental_unit"], unit["owner"]) for unit in draft["units"]] == [
@@ -314,7 +314,7 @@ def test_at_0011_13_until_every_meter_is_linked_it_stays_one_share(api, linked):
 
 def test_at_0011_14_two_meters_on_a_unit_keep_their_own_lines(api, linked):
     house, _flat = linked
-    Meter.objects.filter(number="CA2").update(rental_unit=house)
+    Meter.objects.across_realms().filter(number="CA2").update(rental_unit=house)
     draft = upload(api).json()
     house_lines = _amounts(draft["units"][0])
     assert house_lines["Water Basic"][:2] == ("324.18", "48.62")

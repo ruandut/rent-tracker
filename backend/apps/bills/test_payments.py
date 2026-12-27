@@ -44,7 +44,7 @@ def pay(realm, bank):
 def log(api, units):
     def make(amount="3200", account="1001", **overrides):
         body = {
-            "template": BillTemplate.objects.get(is_default=True).id,
+            "template": BillTemplate.objects.across_realms().get(is_default=True).id,
             "period": "2026-11-01",
             "account_number": account,
             "due_date": "2026-12-15",
@@ -206,14 +206,14 @@ def test_at_0019_11_a_bill_with_payments_or_marked_settled_stays(api, bill, pay)
     api.delete(f"{url}payments/{payment['id']}/")
     api.post(f"{url}settle/")
     assert "Mark it unsettled" in api.delete(url).json()["detail"]
-    assert Bill.objects.filter(pk=bill["id"]).exists()
+    assert Bill.objects.across_realms().filter(pk=bill["id"]).exists()
     api.post(f"{url}unsettle/")
     assert api.delete(url).status_code == 204
 
 
 def test_a_bill_is_read_again_before_it_is_deleted(api, bill, pay):
     """The one in hand may be from before a payment was linked."""
-    before = Bill.objects.prefetch_related("payments").get(pk=bill["id"])
+    before = Bill.objects.across_realms().prefetch_related("payments").get(pk=bill["id"])
     link(api, bill, pay("3200"))
     with pytest.raises(UserFacingError, match="Unlink them before deleting it"):
         delete_bill(before)
@@ -222,7 +222,7 @@ def test_a_bill_is_read_again_before_it_is_deleted(api, bill, pay):
 def test_a_realm_with_linked_payments_can_be_deleted(api, bill, pay, realm):
     link(api, bill, pay("3200"))
     realm.delete()
-    assert not BillPayment.objects.exists()
+    assert not BillPayment.objects.across_realms().exists()
 
 
 def test_at_0019_12_a_linked_payment_changes_safely(api, bill, pay):

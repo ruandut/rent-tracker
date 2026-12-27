@@ -17,6 +17,12 @@ class TenantAdmin(admin.ModelAdmin):
         queryset = super().get_queryset(request)
         return queryset.across_realms() if isinstance(queryset, TenantQuerySet) else queryset
 
+    def formfield_for_foreignkey(self, db_field, request, **kwargs):
+        rows = db_field.remote_field.model._default_manager.all()
+        if isinstance(rows, TenantQuerySet):
+            kwargs.setdefault("queryset", rows.across_realms())
+        return super().formfield_for_foreignkey(db_field, request, **kwargs)
+
     def delete_queryset(self, request, queryset):
         for row in queryset:
             self.delete_model(request, row)
@@ -39,6 +45,16 @@ class TenantAdmin(admin.ModelAdmin):
         except UserFacingError as exc:
             self.message_user(request, exc.message, messages.ERROR)
             return redirect(f"admin:{self.opts.app_label}_{self.opts.model_name}_changelist")
+
+
+class ViewOnlyAdmin(TenantAdmin):
+    """For rows only the app makes and changes, because other rows have to follow them."""
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
 
 
 class MembershipInline(admin.TabularInline):

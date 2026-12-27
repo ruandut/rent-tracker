@@ -6,5 +6,4 @@ class BillsConfig(AppConfig):
     label = "bills"
 
     def ready(self):
-        # Connects the realm_created receiver, and the one guarding payments linked to bills.
-        from . import defaults, payments  # noqa: F401
+        from . import defaults, services  # noqa: F401  (connects their receivers)
