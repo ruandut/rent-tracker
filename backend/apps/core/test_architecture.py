@@ -81,7 +81,10 @@ def test_realm_rows_are_served_inside_a_realm():
     for view in endpoints():
         serializer = getattr(view, "serializer_class", None)
         model = getattr(getattr(serializer, "Meta", None), "model", None)
-        if model in REALM_ROWS:
+        # One that picks its serializer per request can't be read here, so it has to extend it.
+        ours = view.__module__.startswith("apps.")
+        picks = ours and serializer is None and "get_serializer_class" in vars(view)
+        if model in REALM_ROWS or picks:
             assert issubclass(view, RealmScopedViewSet), view
 
 

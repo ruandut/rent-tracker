@@ -128,3 +128,16 @@ def test_what_a_bill_made_changes_through_the_bill(admin, theirs):
         assert (row.usage == 99) is not refused
         admin.post(f"{url}delete/", {"post": "yes"}, follow=True)
         assert type(row).objects.in_realm(row.realm).filter(pk=row.pk).exists() is refused
+
+
+def test_two_readings_for_a_month_are_refused_whatever_the_day(admin, theirs):
+    reading = theirs["readings"]
+    body = {
+        "realm": reading.realm_id,
+        "rental_unit": reading.rental_unit_id,
+        "kind": reading.kind,
+        "period": reading.period.replace(day=17).isoformat(),
+        "usage": "1",
+    }
+    res = admin.post("/admin/utilities/utilityreading/add/", body)
+    assert res.status_code == 200 and res.context["errors"]

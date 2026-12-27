@@ -57,7 +57,7 @@ class PaymentMethodQuerySet(TenantQuerySet):
             - _moved(EXPENSE)
             - _moved(TRANSFER)
             + _received()
-        )
+        ).order_by("name")
 
     def with_totals(self, within: RangeFilter):
         """The balance, and what went in and out within the range."""

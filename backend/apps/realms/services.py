@@ -26,9 +26,13 @@ def create_realm(user, name: str) -> Realm:
 
 def _is_last_admin(membership: RealmMembership) -> bool:
     """Call it inside the transaction that acts on the answer: it holds the realm until then, so
-    two admins can't both step down at once."""
-    realm = Realm.objects.select_for_update().get(pk=membership.realm_id)
-    membership.refresh_from_db(fields=["role"])
+    two admins can't both step down at once. `no_key` lets someone accept an invitation
+    meanwhile: joining only needs the realm to stay, and waiting for it could deadlock."""
+    realm = Realm.objects.select_for_update(no_key=True).get(pk=membership.realm_id)
+    current = realm.memberships.filter(pk=membership.pk).first()
+    if current is None:
+        raise UserFacingError("They're no longer a member of this realm.")
+    membership.role = current.role
     return membership.is_admin and realm.memberships.admins().count() == 1
 
 

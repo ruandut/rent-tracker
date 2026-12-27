@@ -61,7 +61,7 @@ def id_param(request, name: str) -> int | None:
     value = request.query_params.get(name)
     if not value:
         return None
-    try:
-        return int(value)
-    except ValueError as exc:
-        raise ValidationError({name: "Must be an id."}) from exc
+    # 0 would read as "not given" where it's used, and list everything.
+    if not value.isdecimal() or int(value) == 0:
+        raise ValidationError({name: "Must be an id."})
+    return int(value)

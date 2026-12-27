@@ -29,6 +29,11 @@ class BilledRow(TenantModel):
     class Meta:
         abstract = True
 
+    def clean(self):
+        # Before the check for two in one month, which compares the dates as they'd be saved.
+        if self.period:
+            self.period = month_start(self.period)
+
     def save(self, *args, **kwargs):
         self.period = month_start(self.period)
         super().save(*args, **kwargs)

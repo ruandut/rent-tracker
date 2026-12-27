@@ -3,7 +3,7 @@
 Amounts are always stored positive; `Transaction.kind` says which way the money moved.
 """
 
-from django.db import models
+from django.db import models, transaction
 from django.db.models import F, Q
 from django.db.models.deletion import RestrictedError
 
@@ -211,7 +211,10 @@ class Transaction(TenantModel):
     def __str__(self):
         return f"{self.date} {self.kind} {self.amount} {self.description}"
 
+    @transaction.atomic
     def save(self, *args, **kwargs):
         if self.pk:
+            # Held while it changes, so what's linked to it can't grow past its new amount.
+            list(Transaction.objects.in_realm(self.realm_id).filter(pk=self.pk).select_for_update())
             transaction_changing.send(sender=Transaction, transaction=self)
         super().save(*args, **kwargs)

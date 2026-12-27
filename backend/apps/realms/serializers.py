@@ -40,7 +40,12 @@ class ConfirmDeleteSerializer(serializers.Serializer):
 class LeaveSerializer(serializers.Serializer):
     """Who takes over, by user id, when the last admin leaves."""
 
-    new_admin = serializers.IntegerField(required=False, allow_null=True, default=None)
+    new_admin = serializers.IntegerField(
+        required=False,
+        allow_null=True,
+        default=None,
+        error_messages={"invalid": "Choose who takes over as admin."},
+    )
 
 
 class MemberSerializer(serializers.ModelSerializer):
@@ -57,6 +62,7 @@ class MemberSerializer(serializers.ModelSerializer):
                 "required": True,
                 "error_messages": {
                     "required": "Choose admin or member.",
+                    "null": "Choose admin or member.",
                     "invalid_choice": "Choose admin or member.",
                 },
             }
