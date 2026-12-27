@@ -1,6 +1,5 @@
 """Everything that changes who is in which realm. Views only translate HTTP to these calls."""
 
-from django.apps import apps
 from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.core.mail import send_mail
@@ -88,18 +87,6 @@ def leave(membership: RealmMembership, new_admin: RealmMembership | None = None)
             raise ValidationError({"new_admin": "Choose who takes over as admin."})
         set_role(new_admin, Role.ADMIN)
     _end(membership)
-
-
-@transaction.atomic
-def delete_realm(realm: Realm) -> None:
-    """Deletes the realm and all its data.
-
-    Transactions and bill shares protect the accounts and units they point at, so they go first.
-    """
-    apps.get_model("bills", "Bill").objects.filter(realm=realm).delete()
-    apps.get_model("ledger", "Transaction").objects.filter(realm=realm).delete()
-    Profile.objects.filter(focused_realm=realm).update(focused_realm=None)
-    realm.delete()
 
 
 def invite_link(request, invitation: RealmInvitation) -> str:

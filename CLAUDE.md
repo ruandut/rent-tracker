@@ -111,6 +111,12 @@ both rulesets, in every repository that follows this flow: nothing in the repo e
   (`apps/realms/access.py`). Names unique per realm go in `realm_unique`, never `unique=True`.
   Function views filter by `request.realm` themselves. Endpoints that work across realms opt out
   of the default `InRealm` permission, and Hatchet tasks span every realm.
+- A new model's queryset extends `TenantQuerySet` (`apps/realms/querysets.py`), which won't run
+  until it's inside a realm. Each use of `across_realms()` is listed, with its reason, in
+  `apps/realms/test_isolation.py`. A link that keeps a record while it's in use is `RESTRICT`,
+  never `PROTECT`, which would keep its whole realm from being deleted too. Add a row of the
+  model to the `theirs` fixture (`apps/realms/conftest.py`), so deleting it with its realm is
+  tested.
 - Every endpoint gets a realm-isolation test in `apps/realms/test_isolation.py`: another realm's
   rows stay out of lists, detail routes 404, and foreign keys can't point into it.
 - List endpoints filter through `apps/core/filters.py`, the shared date range and rental unit.
@@ -119,12 +125,32 @@ both rulesets, in every repository that follows this flow: nothing in the repo e
 - Hatchet tasks live in `apps/<app>/tasks.py` under `TASKS = [...]`. They run outside Django's
   request cycle, so call `close_old_connections()` around ORM work.
 - Encrypt stored credentials with `apps/notifications/crypto.py` and never return them from the API.
-- Errors shown to people subclass `apps.core.errors.UserFacingError` (as `DeliveryError` and
-  `ReadError` do), and responses carry its `.message`, never `str(exc)`: CodeQL flags exception
-  text reaching a response, and `main` won't merge with an unresolved finding.
 - Two-factor sign-in is django-foundation's `foundation.mfa`, under `/api/auth/mfa/`. It belongs to
   the account, so `apps/accounts/urls.py` swaps its default `InRealm` for `IsAuthenticated`.
   `MFA_ENCRYPTION_KEY` encrypts its secrets; losing or changing it breaks everyone's app codes.
+
+### Where a rule goes
+
+| What it is | Where |
+|---|---|
+| A rule about one record | A method on its model, which checks, sets the fields and saves |
+| Picking out many rows, or making new ones by a rule | A method on the model's queryset, in `querysets.py` |
+| A whole action: several models, or one that sends email | A function in `services.py`, named for what it does |
+
+- A service runs in `transaction.atomic`, locks the rows it checks and changes, and sends email in
+  `transaction.on_commit`. Don't write one that only wraps a model or queryset method.
+- Serializers check and shape input. Views, tasks, commands and the admin hold no rules: they
+  make one call.
+- A rule that says no raises `UserFacingError` (`apps/core/errors.py`), saying what to do instead.
+  `apps/core/handlers.py` makes it a 400 and `TenantAdmin` shows it as a message, so nothing in
+  between catches it. Never return `str(exc)`: CodeQL flags exception text reaching a response,
+  and `main` won't merge with an unresolved finding.
+- A model signal (`pre_save`, `pre_delete`) never holds a rule: it also runs when a whole realm is
+  deleted. An app tells the ones that build on it what's happening through a signal of its own,
+  as `apps/bills/signals.py` does.
+- Admin classes for realm rows extend `TenantAdmin` (`apps/realms/admin.py`), and save and delete
+  through the same methods as the app.
+- `apps/invoices` works this way: copy it. The other apps move over one at a time, bills next.
 
 ## Frontend
 

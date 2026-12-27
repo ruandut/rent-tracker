@@ -1,4 +1,3 @@
-from django.db import transaction
 from django.db.models import Count, Prefetch
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404
@@ -14,7 +13,7 @@ from apps.ledger.models import RentalUnit
 from apps.realms.access import RealmScopedViewSet
 
 from .models import Bill, BillAttachment, BillPayment, BillTemplate, Meter
-from .payments import filter_status, link_payments, offered, refuse_delete
+from .payments import filter_status, link_payments, offered
 from .pdf_reader import ReadError, extract_text, read_bill
 from .serializers import (
     AttachmentUploadSerializer,
@@ -28,6 +27,7 @@ from .serializers import (
     SettleSerializer,
     attachment_type,
 )
+from .services import delete_bill
 
 
 class BillTemplateViewSet(RealmScopedViewSet):
@@ -59,11 +59,7 @@ class BillViewSet(RealmScopedViewSet):
     (settled or unsettled), or `transaction`: the bills one ledger payment went to."""
 
     def perform_destroy(self, instance):
-        refuse_delete(instance)
-        # Other apps can refuse a bill's deletion (invoices does, over a paid invoice). A
-        # savepoint lets that refusal roll back cleanly instead of breaking the transaction.
-        with transaction.atomic():
-            instance.delete()
+        delete_bill(instance)
 
     def get_serializer_class(self):
         return BillSummarySerializer if self.action == "list" else BillSerializer

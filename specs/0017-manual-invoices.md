@@ -159,14 +159,14 @@ number isn't reused. Numbers are the month's lowest free one, as for bill and re
 since 0013, so a deleted number can be taken again; keeping gaps would need a counter per
 month for every kind, which is a change of its own.
 
-- **Code:** `apps/invoices/models.py` (`Invoice.Kind.CUSTOM`, `template`, `party_*`, the
+- **Code:** `apps/invoices/models/` (`Invoice.Kind.CUSTOM`, `template`, `party_*`, the
   `custom_invoice_has_party` check, `party`/`recipient_email`/`is_owners`, `subject` for
-  hand-made invoices, `InvoiceTemplate.for_invoice` preferring the chosen template), migration
-  `invoices.0004_custom_invoices`, `serializers.py` (`CustomInvoiceSerializer`, `custom_line`:
-  amounts always worked out on the server), `views.py` (`POST /api/invoices/` for `kind:
-  "custom"` only; PATCH/DELETE for unpaid hand-made invoices; the owner filter leaves them
-  out), `pdf.py` (bill-to for someone who isn't a unit; quantity × price and VAT rate under a
-  line), `emailing.py` (their email and greeting).
+  hand-made invoices, `edit_custom`), migration `invoices.0004_custom_invoices`, `querysets.py`
+  (`issue_custom`, and `for_invoice` preferring the chosen template), `lines.py` (`custom_line`:
+  amounts always worked out on the server), `serializers.py` (`CustomInvoiceSerializer`),
+  `views.py` (`POST /api/invoices/` for `kind: "custom"` only; PATCH/DELETE for unpaid hand-made
+  invoices; the owner filter leaves them out), `pdf.py` (bill-to for someone who isn't a unit;
+  quantity × price and VAT rate under a line), `emailing.py` (their email and greeting).
   Frontend: `src/components/custom-invoice-dialog.tsx` (New invoice, and opening one),
   `src/components/bill-invoices.tsx` (`PaidMenu` with Change payment and Mark unpaid, used on
   the Invoices page and a bill's page; `useUnpay`; `PayDialog` changes an existing payment;

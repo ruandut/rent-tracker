@@ -5,6 +5,7 @@ from decimal import Decimal
 from unittest.mock import patch
 
 import pytest
+from django.apps import apps
 from django.contrib.auth import get_user_model
 from django.core import mail
 from django.core.management import call_command
@@ -12,8 +13,8 @@ from django.utils import timezone
 from rest_framework.exceptions import ValidationError
 from rest_framework.test import APIClient
 
-from apps.bills.models import Bill, BillTemplate
-from apps.ledger.models import PaymentMethod, RentalUnit, Tag, Transaction
+from apps.bills.models import BillPayment, BillTemplate
+from apps.ledger.models import PaymentMethod, Tag
 from apps.notifications import services as notification_services
 from apps.notifications.models import DeliverySettings, SummarySchedule
 from apps.realms import services
@@ -176,39 +177,39 @@ def test_at_0006_15_the_last_admin_hands_over_first(api, user, realm, member):
     assert RealmMembership.objects.get(realm=realm).is_admin
 
 
-def test_at_0006_16_deleting_needs_the_name_and_removes_everything(api, user, realm, member):
-    bank = PaymentMethod.objects.create(realm=realm, name="Bank")
-    unit = RentalUnit.objects.create(realm=realm, name="Unit")
-    Transaction.objects.create(
-        realm=realm,
-        kind="income",
-        amount=Decimal("1"),
-        date=date.today(),
-        payment_method=bank,
-        rental_unit=unit,
-    )
-    api.post(
-        "/api/bills/",
-        {
-            "template": BillTemplate.objects.get(realm=realm).id,
-            "period": "2026-10-01",
-            "account_number": "1",
-            "units": [{"rental_unit": unit.id, "lines": []}],
-        },
-        format="json",
-    )
-    assert Bill.objects.filter(realm=realm).exists()
-    keep = create_realm(make_user("other"), "Survivor")
-    PaymentMethod.objects.create(realm=keep, name="Bank")
+def rows_in(realm) -> dict[str, int]:
+    """How many rows it has in each table that belongs to realms."""
+    return {
+        model.__name__: model._base_manager.filter(realm=realm).count()
+        for model in apps.get_models()
+        if any(field.name == "realm" for field in model._meta.concrete_fields)
+    }
 
-    url = f"/api/realms/{realm.id}/"
-    assert client_for(member).delete(url, {"confirm": "Test realm"}).status_code == 403
-    assert api.delete(url, {"confirm": "wrong"}).status_code == 400
-    assert api.delete(url, {"confirm": "Test realm"}).status_code == 204
-    assert not Realm.objects.filter(pk=realm.pk).exists()
-    assert not PaymentMethod.objects.filter(name="Bank").exclude(realm=keep).exists()
-    assert PaymentMethod.objects.filter(realm=keep).exists()
-    assert Profile.of(user).focused_realm is None
+
+def test_at_0006_16_deleting_needs_the_name_and_removes_everything(realm, member, theirs):
+    """Whatever state it's in: here a bill is settled and its invoice paid, which both keep the
+    bill from being deleted by itself."""
+    doomed, bill = theirs["realm"], theirs["bills"]
+    paid = theirs["transactions"]
+    paid.kind = "expense"
+    paid.save()
+    BillPayment.objects.create(realm=doomed, bill=bill, transaction=paid, amount=paid.amount)
+    theirs["invoices"].mark_paid(date.today())
+    services.invite(doomed, "new@example.com", "member", theirs["user"])
+    empty = [name for name, count in rows_in(doomed).items() if not count]
+    assert not empty, "add one of these to `theirs` (conftest.py), so deleting it is tested"
+    mine = rows_in(realm)
+
+    join(member, doomed)
+    url, admin = f"/api/realms/{doomed.id}/", client_for(theirs["user"])
+    assert client_for(member).delete(url, {"confirm": doomed.name}).status_code == 403
+    assert admin.delete(url, {"confirm": "wrong"}).status_code == 400
+    assert admin.delete(url, {"confirm": doomed.name}).status_code == 204
+
+    assert not Realm.objects.filter(pk=doomed.pk).exists()
+    assert not any(rows_in(doomed).values())
+    assert rows_in(realm) == mine
+    assert Profile.of(theirs["user"]).focused_realm is None
 
 
 # --- invitations ---------------------------------------------------------------------------

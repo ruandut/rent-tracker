@@ -5,7 +5,6 @@ import io
 import pytest
 from pypdf import PdfReader
 
-from apps.invoices.models import InvoiceTemplate
 from apps.invoices.test_invoices import bill_body, invoices
 from apps.ledger.models import RentalUnit
 
@@ -165,8 +164,8 @@ def test_at_0014_08_there_is_always_one_default(api):
     res = api.patch(f"{TEMPLATES}{old['id']}/", {"is_default": False}, format="json")
     assert res.status_code == 400
     new = api.post(TEMPLATES, {"name": "New", "is_default": True}, format="json").json()
-    assert InvoiceTemplate.objects.get(pk=new["id"]).is_default
-    assert not InvoiceTemplate.objects.get(pk=old["id"]).is_default
+    [is_default] = [t["id"] for t in api.get(TEMPLATES).json() if t["is_default"]]
+    assert is_default == new["id"] != old["id"]
     assert api.delete(f"{TEMPLATES}{old['id']}/").status_code == 204
 
 

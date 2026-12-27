@@ -119,21 +119,6 @@ def _too_much(tx: Transaction, left: Decimal) -> str:
     return f"{name} has only R {left:,.2f} left to link."
 
 
-def refuse_delete(bill: Bill) -> None:
-    """A bill with payments, or marked settled, stays until that's undone.
-
-    Checked by the API rather than a pre_delete receiver, so deleting a whole realm still works.
-    """
-    if bill.payments.exists():
-        raise ValidationError(
-            {"detail": "This bill has payments linked. Unlink them before deleting it."}
-        )
-    if bill.settled_on:
-        raise ValidationError(
-            {"detail": "This bill is marked settled. Mark it unsettled before deleting it."}
-        )
-
-
 @receiver(pre_save, sender=Transaction, dispatch_uid="bills.keep_linked_payment")
 def keep_linked_payment(sender, instance: Transaction, raw=False, **kwargs):
     """A payment linked to a bill stays an expense that covers what's linked."""

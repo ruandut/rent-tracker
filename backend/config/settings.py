@@ -135,6 +135,8 @@ REST_FRAMEWORK = {
         "apps.realms.permissions.InRealm",
     ],
     "COERCE_DECIMAL_TO_STRING": False,
+    # Turns a UserFacingError, a rule saying no, into a 400 with its message.
+    "EXCEPTION_HANDLER": "apps.core.handlers.exception_handler",
     # Rate limits per account and per IP, NUM_PROXIES, and JSON only outside DEBUG.
     **foundation.rest_framework(env, debug=DEBUG),
 }

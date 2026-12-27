@@ -31,7 +31,7 @@ invoices**: one per unit and one for the owner, shown on the bill, each of which
 | Field | Notes |
 |---|---|
 | `bill` | FK, PROTECT. A bill with a paid invoice can't be deleted. Deleting the bill deletes its unpaid invoices first |
-| `rental_unit` | FK, null = the owner's invoice. PROTECT |
+| `rental_unit` | FK, null = the owner's invoice. RESTRICT |
 | `number` | `realm_unique`, e.g. `2026-11-01`: the bill's period, then a sequence |
 | `period` | The bill's period |
 | `issued_on`, `due_on` | `due_on` defaults to the bill's due date (see Decisions) |
@@ -50,8 +50,8 @@ Constraints: one invoice per (bill, unit), and one owner invoice per bill (condi
 - Re-saving updates **unpaid** invoices in place, keeping their numbers. Unpaid invoices for
   shares that are gone are deleted.
 - If a save would change a **paid** invoice's lines or total, or remove it, the save fails with
-  "Unit 2's invoice 2026-11-02 is marked paid. Mark it unpaid first." The receiver raises, so the
-  whole save rolls back.
+  "Unit 2's invoice 2026-11-02 is marked paid, and this would change it. Mark it unpaid first."
+  The receiver raises, so the whole save rolls back.
 - Bills saved before this feature get no invoices automatically. Their page offers a
   **Create invoices** button (`POST /api/bills/{id}/invoices/`) that runs the same generation.
 
@@ -166,8 +166,9 @@ Built as above, in `apps/invoices`, except:
 
 - **A bill's invoices come from `GET /api/invoices/?bill=<id>`, not from the bill itself.** That
   keeps imports one way (invoices → bills), as utilities already does.
-- **Deleting a bill:** `Invoice.bill` is CASCADE, guarded by a `pre_delete` receiver that refuses
-  while any invoice is paid. Bill deletion runs in a savepoint, so the refusal rolls back cleanly.
+- **Deleting a bill:** `Invoice.bill` is CASCADE. `delete_bill` (`apps/bills/services.py`), which
+  the app and the Django admin both use, first sends `bill_deleting`; invoices then takes its
+  unpaid ones back, or refuses over a paid one, which undoes the whole deletion.
 - **What counts as changing a paid invoice:** any change to its copied lines (including a
   description) or its total. Changes to the other shares still save.
 - **Numbers aren't reused:** a removed unpaid invoice's number stays free, and new ones take the
@@ -201,5 +202,18 @@ checked: overdue rows (no overdue invoice in the dev data).
 ### Tests and code
 - **Tests:** `apps/invoices/test_invoices.py`; realm isolation (other realms' invoices hidden and
   not found, paying with another realm's transaction) in `apps/realms/test_isolation.py`.
-- **Code:** `apps/invoices` (`models.py`, `services.py`, `views.py`),
+- **Code:** `apps/invoices` (`models/`, `querysets.py`, `services.py`, `views.py`),
   `src/routes/_app/invoices/`, the Invoices section of `src/routes/_app/bills/$billId.tsx`.
+
+### Rules in their own layers (2026-12-27)
+The invoice rules of 0013, 0014, 0016 and 0017 moved to where CLAUDE.md now says rules go ("Where
+a rule goes"). Each is written once, and the app works as before, except:
+
+- **One refusal for every change to a paid invoice:** "Unit 2's invoice 2026-11-02 is marked paid,
+  and this would change it. Mark it unpaid first." (or "remove it"), whichever way it's changed.
+- **The Django admin** shows invoices but no longer adds or edits them, since an edit there could
+  leave the total and lines disagreeing. Deleting an invoice, a bill or a default template there
+  follows the app's rules, and a refusal is a message instead of a server error.
+- **The invoices and rent lists** take as many queries for one unit as for many.
+
+Tests: `apps/invoices/test_admin.py`, and the ones above.

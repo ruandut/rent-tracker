@@ -7,10 +7,18 @@ from unittest.mock import patch
 import pytest
 from django.contrib.auth import get_user_model
 from django.core import mail
+from django.db import connection
+from django.test import TestCase
+from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 
-from apps.invoices.models import CombinedShare, Invoice, RentSchedule
-from apps.invoices.rent import make_due_rent_invoices
+from apps.core.errors import UserFacingError
+from apps.invoices.models import CombinedShare, RentSchedule
+from apps.invoices.services import (
+    invoice_past_month,
+    make_due_rent_invoices,
+    make_rent_invoice,
+)
 from apps.invoices.test_invoices import bill_body
 from apps.ledger.models import RentalUnit
 from apps.notifications.models import DeliverySettings
@@ -75,7 +83,7 @@ def schedule(api, unit, **overrides):
 
 
 def rent_invoices(unit):
-    return list(Invoice.objects.filter(kind="rent", rental_unit=unit).order_by("period"))
+    return list(unit.invoices.filter(kind="rent").order_by("period"))
 
 
 def save_bill(api, units, **overrides):
@@ -86,7 +94,8 @@ def save_bill(api, units, **overrides):
 
 def run_worker(today, day: date):
     today(day)
-    return make_due_rent_invoices()
+    with TestCase.captureOnCommitCallbacks(execute=True):  # which is when it emails them
+        return make_due_rent_invoices()
 
 
 def test_at_0016_01_the_invoice_is_made_on_the_chosen_day(api, unit, today):
@@ -245,7 +254,8 @@ def test_at_0016_11_unpaid_rent_invoices_can_be_edited_paid_ones_cannot(api, uni
     api.post(f"{URL}{invoice.id}/pay/", {}, format="json")
     assert api.patch(f"{URL}{invoice.id}/", {"amount": "1"}, format="json").status_code == 400
     assert api.delete(f"{URL}{invoice.id}/").status_code == 400
-    assert Invoice.objects.get(pk=invoice.id).total == Decimal("7500.00")
+    invoice.refresh_from_db()
+    assert invoice.total == Decimal("7500.00")
 
     municipal = api.get(URL, {"bill": bill["id"]}).json()[0]["id"]
     assert api.patch(f"{URL}{municipal}/", {"amount": "1"}, format="json").status_code == 405
@@ -350,7 +360,7 @@ def test_at_0016_18_combined_invoice_a_waiting_share_now(api, units, today, comb
     api.put(f"/api/bills/{bill['id']}/", bill_body(units), format="json")
     run_worker(today, date(2026, 12, 25))
     assert rent_invoices(unit)[0].total == Decimal("8000.00")
-    assert not CombinedShare.objects.exists()
+    assert not CombinedShare.objects.across_realms().exists()
 
 
 def test_at_0016_19_combined_editing_the_bill_updates_or_is_refused(api, units, today, combined):
@@ -395,7 +405,7 @@ def test_at_0016_20_switching_back_to_separate_sends_out_what_waits(api, units, 
     assert res.status_code == 200
     mine = [r for r in api.get(URL, {"bill": bill["id"]}).json() if r["rental_unit"] == unit.id]
     assert [(r["kind"], r["total"]) for r in mine] == [("bill", 627.82)]
-    assert not CombinedShare.objects.exists()
+    assert not CombinedShare.objects.across_realms().exists()
 
 
 def test_a_unit_has_one_rent_schedule(api, unit, today):
@@ -403,7 +413,7 @@ def test_a_unit_has_one_rent_schedule(api, unit, today):
     body = {"rental_unit": unit.id, "amount": "1", "starts_on": "2026-12-01"}
     res = api.post(SCHEDULES, body, format="json")
     assert res.status_code == 400
-    assert RentSchedule.objects.count() == 1
+    assert RentSchedule.objects.across_realms().count() == 1
 
 
 def invoice_month(api, schedule_id, period):
@@ -469,13 +479,31 @@ def test_at_0016_26_a_past_month_has_the_rent_alone_and_is_not_emailed(
     [october] = rent_invoices(unit)
     assert [line["charge_type"] for line in october.lines] == ["rent"]
     assert october.emailed_at is None and mail.outbox == []
-    assert CombinedShare.objects.get(rental_unit=unit).invoice is None
+    assert unit.combined_shares.get().invoice is None
 
     run_worker(today, date(2026, 12, 25))
     _, december = rent_invoices(unit)
     assert december.period == date(2026, 12, 1)
-    assert CombinedShare.objects.get(rental_unit=unit).invoice == december
+    assert unit.combined_shares.get().invoice == december
     assert [m.subject for m in mail.outbox] == [f"Invoice {december.number} from Rent Tracker"]
+
+
+def test_a_rent_is_read_again_before_it_is_invoiced(api, unit, today):
+    """The one in hand may be from before someone else, or the worker, made the invoice."""
+    schedule(api, unit, starts_on="2026-10-01")
+    rents = RentSchedule.objects.in_realm(unit.realm).listed()
+    first, second = rents.get(), rents.get()
+    today(date(2026, 12, 25))
+    assert make_rent_invoice(first).period == date(2026, 12, 1)
+    assert make_rent_invoice(second) is None
+
+    first, second = rents.get(), rents.get()
+    october = date(2026, 10, 1)
+    assert october in second.past_months()
+    invoice_past_month(first, october)
+    with pytest.raises(UserFacingError, match="already has a rent invoice for October 2026"):
+        invoice_past_month(second, october)
+    assert len(rent_invoices(unit)) == 2
 
 
 def test_at_0016_27_one_broken_rent_doesnt_stop_the_others(api, units, today, caplog):
@@ -509,3 +537,22 @@ def test_at_0016_27_one_broken_rent_doesnt_stop_the_others(api, units, today, ca
     assert make_due_rent_invoices() == {"made": 1, "failed": 1}
     assert len(rent_invoices(units[0])) == 1 and not rent_invoices(bad)
     assert "failed" in caplog.text
+
+
+@pytest.mark.parametrize("url", [URL, SCHEDULES])
+def test_lists_take_as_many_queries_for_one_unit_as_for_many(api, realm, today, url):
+    def queries() -> int:
+        with CaptureQueriesContext(connection) as captured:
+            assert api.get(url, {"date_from": "2026-01-01"}).status_code == 200
+        return len(captured)
+
+    def let(name):
+        unit = RentalUnit.objects.create(realm=realm, name=name)
+        rent = schedule(api, unit, issue_day=1, starts_on="2026-10-01")
+        assert invoice_month(api, rent["id"], "2026-11-01").status_code == 201
+
+    let("First")
+    one = queries()
+    for name in ("Second", "Third", "Fourth"):
+        let(name)
+    assert queries() == one

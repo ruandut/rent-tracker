@@ -135,12 +135,12 @@ class Transaction(TenantModel):
     date = models.DateField(db_index=True)
     description = models.CharField(max_length=255, blank=True)
     payment_method = models.ForeignKey(
-        PaymentMethod, on_delete=models.PROTECT, related_name="transactions"
+        PaymentMethod, on_delete=models.RESTRICT, related_name="transactions"
     )
     # Where a transfer went; `payment_method` is where it came from.
     transfer_to = models.ForeignKey(
         PaymentMethod,
-        on_delete=models.PROTECT,
+        on_delete=models.RESTRICT,
         null=True,
         blank=True,
         related_name="transfers_in",

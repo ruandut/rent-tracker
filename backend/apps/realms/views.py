@@ -91,7 +91,7 @@ class RealmViewSet(viewsets.ViewSet):
         realm = self._admin(pk).realm
         if (request.data.get("confirm") or "").strip() != realm.name:
             raise ValidationError({"confirm": "Type the realm's name to confirm."})
-        services.delete_realm(realm)
+        realm.delete()
         return Response(status=status.HTTP_204_NO_CONTENT)
 
     @action(detail=True, methods=["post"])

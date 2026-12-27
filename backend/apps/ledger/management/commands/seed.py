@@ -2,8 +2,8 @@
 activity.
 
 Idempotent: re-running only tops up what's missing (the transaction history is created
-once, when the realm has no transactions yet). `--reset` wipes the demo realm's ledger, bill and
-utility data first.
+once, when the realm has no transactions yet). `--reset` wipes the demo realm's ledger, bill,
+invoice and utility data first.
 """
 
 import random
@@ -16,6 +16,7 @@ from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 
 from apps.bills.models import Bill
+from apps.invoices.models import Invoice, RentSchedule
 from apps.ledger.models import Beneficiary, PaymentMethod, RentalUnit, Tag, Transaction
 from apps.realms.models import RealmMembership
 from apps.realms.services import create_realm
@@ -78,9 +79,10 @@ class Command(BaseCommand):
         realm = membership.realm if membership else create_realm(user, DEMO_REALM)
 
         if reset:
-            for model in (Bill, MunicipalCharge, UtilityReading, Transaction):
+            # What points at units and payment methods goes before them.
+            for model in (Invoice, RentSchedule, Bill, MunicipalCharge, UtilityReading):
                 model.objects.filter(realm=realm).delete()
-            for model in (PaymentMethod, Beneficiary, RentalUnit):
+            for model in (Transaction, PaymentMethod, Beneficiary, RentalUnit):
                 model.objects.filter(realm=realm).delete()
             Tag.objects.filter(realm=realm, is_system=False).delete()
 

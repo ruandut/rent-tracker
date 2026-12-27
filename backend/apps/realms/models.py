@@ -24,7 +24,11 @@ class Realm(models.Model):
 
 
 class TenantModel(models.Model):
-    """Base for every row that belongs to a realm. Deleting the realm deletes the row."""
+    """Base for every row that belongs to a realm. Deleting the realm deletes the row.
+
+    A link that keeps a row from being deleted while it's in use is RESTRICT, not PROTECT: that
+    would keep its realm from being deleted too.
+    """
 
     realm = models.ForeignKey(Realm, on_delete=models.CASCADE, related_name="+")
 

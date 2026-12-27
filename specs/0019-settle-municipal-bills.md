@@ -188,8 +188,8 @@ Built as designed. Details the design left open:
 - **What a payment can be linked for:** more than the bill owes is allowed when the amount is typed
   in, and the bill's page says by how much. Without an amount, a bill with nothing left to pay
   takes no more.
-- **Deleting a bill** is refused by the bills endpoint, not a `pre_delete` receiver, so a whole
-  realm with linked payments can still be deleted.
+- **Deleting a bill** is refused by `delete_bill`, which the app and the Django admin both use, not
+  by a `pre_delete` receiver, so a whole realm with linked payments can still be deleted.
 - **On a phone** the Municipal bills table drops its Units and Usage columns, so the status and
   the total both fit.
 - **Dates:** the default for `settled_on`, and for an invoice's `paid_on`, now looks up today when
