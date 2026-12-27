@@ -104,7 +104,7 @@ def test_at_0019_03_unlinking_a_payment(api, bill, pay):
     linked = link(api, bill, pay("2000"), second).json()["payments"]
     res = api.delete(f"/api/bills/{bill['id']}/payments/{linked[1]['id']}/")
     assert money(res.json()) == ("part_paid", 2000, 1200)
-    assert Transaction.objects.filter(pk=second.pk).exists()
+    assert Transaction.objects.across_realms().filter(pk=second.pk).exists()
 
 
 def test_at_0019_04_one_payment_shared_between_bills(api, bill, log, pay):
@@ -260,7 +260,7 @@ def test_at_0019_13_the_list_shows_what_is_still_owed(api, log, pay, units):
 
 def test_payments_offered_for_a_bill(api, bill, log, pay):
     exact, newer, old = pay("3200", 1), pay("70", 20), pay("60", description="Old one")
-    Transaction.objects.filter(pk=old.pk).update(date=date(2026, 1, 1))
+    Transaction.objects.across_realms().filter(pk=old.pk).update(date=date(2026, 1, 1))
     pay("3200", kind="income")
     used, partly = pay("500", 3), pay("900", 4)
     other = log("900", "1002")

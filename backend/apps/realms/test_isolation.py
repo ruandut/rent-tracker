@@ -291,7 +291,7 @@ def test_charges_cannot_link_other_realms_payments(api, mine, theirs):
 def test_at_0006_36_new_rows_land_in_my_realm(api, realm, theirs):
     res = api.post("/api/units/", {"name": "Fresh"}, format="json")
     assert res.status_code == 201
-    assert RentalUnit.objects.get(pk=res.json()["id"]).realm == realm
+    assert RentalUnit.objects.across_realms().get(pk=res.json()["id"]).realm == realm
 
 
 def test_at_0006_37_names_are_unique_per_realm(api, theirs):
@@ -351,7 +351,7 @@ def test_at_0006_38_each_tab_works_in_its_own_realm(api, user, realm, theirs):
     created = api.post(
         "/api/units/", {"name": "Added there"}, format="json", HTTP_X_REALM=str(theirs["realm"].id)
     )
-    assert RentalUnit.objects.get(pk=created.json()["id"]).realm == theirs["realm"]
+    assert RentalUnit.objects.across_realms().get(pk=created.json()["id"]).realm == theirs["realm"]
 
 
 def test_at_0006_39_a_realm_im_not_in_is_refused(api, theirs):
@@ -470,8 +470,8 @@ def test_at_0017_10_another_realm_cannot_see_or_use_hand_made_invoices(api, real
 # Adding to this is a decision to review, not a way to make the test pass.
 ACROSS_REALMS = {
     "invoices/services.py::make_due_rent_invoices": "the hourly job, for every realm's rents",
-    "realms/admin.py::TenantAdmin.formfield_for_foreignkey": "the choices in its forms",
-    "realms/admin.py::TenantAdmin.get_queryset": "the Django admin, for whoever runs the app",
+    "ledger/tasks.py::ledger_ping": "counts every entry, to show the worker reaches the database",
+    "realms/admin.py::everyones": "the Django admin, for whoever runs the app",
 }
 
 

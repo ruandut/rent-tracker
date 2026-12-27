@@ -4,7 +4,7 @@ from apps.realms.admin import TenantAdmin
 
 from .models import Beneficiary, PaymentMethod, RentalUnit, Tag, Transaction
 
-admin.site.register([RentalUnit, PaymentMethod, Beneficiary, Tag])
+admin.site.register([RentalUnit, PaymentMethod, Beneficiary, Tag], TenantAdmin)
 
 
 @admin.register(Transaction)

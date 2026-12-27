@@ -8,6 +8,7 @@ from django.contrib.auth import get_user_model
 
 from apps.bills.models import BillPayment, BillTemplate
 from apps.bills.services import link_payments
+from apps.core.errors import UserFacingError
 from apps.ledger.models import Transaction
 
 
@@ -39,6 +40,10 @@ def test_the_pages_open(admin, theirs, payment):
         "bills/billtemplate": theirs["bill-templates"],
         "bills/meter": theirs["meters"],
         "ledger/transaction": payment,
+        "ledger/rentalunit": theirs["units"],
+        "ledger/paymentmethod": theirs["payment-methods"],
+        "ledger/beneficiary": theirs["beneficiaries"],
+        "ledger/tag": theirs["tags"],
         "utilities/utilityreading": theirs["readings"],
         "utilities/municipalcharge": theirs["charges"],
     }
@@ -98,3 +103,28 @@ def test_the_default_template_stays(admin, realm):
     res = admin.post(url, {"post": "yes"}, follow=True)
     assert "Make another one the default first." in res.content.decode()
     default.refresh_from_db()
+
+
+def test_an_account_with_transactions_stays(theirs, payment):
+    """The admin's own page won't offer it; the rule holds wherever delete() is called."""
+    with pytest.raises(UserFacingError, match="Mark it inactive instead"):
+        theirs["payment-methods"].delete()
+
+
+def test_what_a_bill_made_changes_through_the_bill(admin, theirs):
+    from_bill = theirs["bills"].readings.get()
+    for row, refused in ((from_bill, True), (theirs["readings"], False)):
+        url = f"/admin/utilities/utilityreading/{row.pk}/"
+        body = {
+            "realm": row.realm_id,
+            "rental_unit": row.rental_unit_id,
+            "kind": row.kind,
+            "period": row.period,
+            "usage": "99",
+        }
+        res = admin.post(f"{url}change/", body, follow=True)
+        assert ("Edit the bill." in res.content.decode()) is refused
+        row.refresh_from_db()
+        assert (row.usage == 99) is not refused
+        admin.post(f"{url}delete/", {"post": "yes"}, follow=True)
+        assert type(row).objects.in_realm(row.realm).filter(pk=row.pk).exists() is refused

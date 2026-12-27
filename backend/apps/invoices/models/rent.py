@@ -1,25 +1,18 @@
 from __future__ import annotations
 
 import calendar
-from datetime import date, timedelta
+from datetime import date
 
 from django.core.validators import MaxValueValidator
 from django.db import models
 from django.utils import timezone
 
+from apps.core.dates import month_start, next_month
 from apps.core.errors import UserFacingError
 from apps.ledger.models import RentalUnit
 from apps.realms.models import TenantModel
 
 from ..querysets import RentScheduleQuerySet
-
-
-def month_start(value: date) -> date:
-    return value.replace(day=1)
-
-
-def next_month(period: date) -> date:
-    return (period.replace(day=28) + timedelta(days=4)).replace(day=1)
 
 
 class RentSchedule(TenantModel):

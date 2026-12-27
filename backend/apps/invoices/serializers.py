@@ -4,6 +4,8 @@ from decimal import Decimal
 from django.utils import timezone
 from rest_framework import serializers
 
+from apps.core.dates import month_start
+from apps.core.money import rand
 from apps.ledger.models import Transaction
 from apps.realms.access import RealmScopedSerializer
 
@@ -106,7 +108,7 @@ class InvoiceSerializer(RealmScopedSerializer):
         tx = invoice.transaction
         if tx is None:
             return None
-        return f"{tx.date:%d %b %Y} · R {tx.amount:,.2f} · {tx.description}".rstrip(" ·")
+        return f"{tx.date:%d %b %Y} · {rand(tx.amount)} · {tx.description}".rstrip(" ·")
 
 
 class PaySerializer(RealmScopedSerializer):
@@ -175,7 +177,7 @@ class CustomInvoiceSerializer(RealmScopedSerializer):
         if not unit and not name.strip():
             raise serializers.ValidationError({"party_name": "Choose a unit or enter a name."})
         if "period" in attrs:
-            attrs["period"] = attrs["period"].replace(day=1)
+            attrs["period"] = month_start(attrs["period"])
         issued = attrs.get("issued_on", getattr(self.instance, "issued_on", None))
         due = attrs.get("due_on", getattr(self.instance, "due_on", None))
         if issued and due and due < issued:

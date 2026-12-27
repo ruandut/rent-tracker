@@ -6,6 +6,8 @@ from django.core.validators import FileExtensionValidator
 from django.utils import timezone
 from rest_framework import serializers
 
+from apps.core.dates import month_start
+from apps.core.money import ZERO
 from apps.ledger.models import RentalUnit, Transaction
 from apps.realms.access import RealmScopedSerializer
 
@@ -13,7 +15,6 @@ from .allocation import DEFAULT, TARGETS, UNIT
 from .models import (
     BILL_FIELDS,
     LINE_FIELDS,
-    ZERO,
     Bill,
     BillLine,
     BillPayment,
@@ -140,7 +141,9 @@ class BillTemplateSerializer(RealmScopedSerializer):
         ]
         wanted = {allocation["rental_unit"] for allocation in allocations}
         found = set(
-            RentalUnit.objects.filter(realm=self.realm, id__in=wanted).values_list("id", flat=True)
+            RentalUnit.objects.in_realm(self.realm)
+            .filter(id__in=wanted)
+            .values_list("id", flat=True)
         )
         if wanted - found:
             raise serializers.ValidationError("A section sends its charges to an unknown unit.")
@@ -409,7 +412,7 @@ class BillSerializer(BillSummarySerializer):
         # Normalise before the uniqueness check runs, so any day in a month collides correctly.
         value = super().to_internal_value(data)
         if "period" in value:
-            value["period"] = value["period"].replace(day=1)
+            value["period"] = month_start(value["period"])
         return value
 
     def validate_units(self, units):

@@ -11,7 +11,7 @@ happens across invoices, bills and rents is in services.py.
 """
 
 from .invoice import CombinedShare, Invoice
-from .rent import RentSchedule, month_start, next_month
+from .rent import RentSchedule
 from .template import InvoiceTemplate
 
 __all__ = [
@@ -19,6 +19,4 @@ __all__ = [
     "Invoice",
     "InvoiceTemplate",
     "RentSchedule",
-    "month_start",
-    "next_month",
 ]

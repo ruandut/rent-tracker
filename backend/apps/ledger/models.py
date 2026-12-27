@@ -3,20 +3,42 @@
 Amounts are always stored positive; `Transaction.kind` says which way the money moved.
 """
 
-from decimal import Decimal
-
 from django.db import models
-from django.db.models import F, Q, Sum
-from django.db.models.functions import Coalesce
+from django.db.models import F, Q
+from django.db.models.deletion import RestrictedError
 
+from apps.core.errors import UserFacingError
+from apps.core.money import ZERO
 from apps.realms.models import TenantModel
 
+from .querysets import (
+    BeneficiaryQuerySet,
+    PaymentMethodQuerySet,
+    RentalUnitQuerySet,
+    TagQuerySet,
+    TransactionQuerySet,
+)
 from .signals import transaction_changing
 
-ZERO = Decimal("0.00")
+
+class KeptWhileUsed(TenantModel):
+    """Base for rows that others link to with RESTRICT, so they can't be deleted from under them."""
+
+    in_use = "This is still in use."
+
+    class Meta:
+        abstract = True
+
+    def delete(self, *args, **kwargs):
+        try:
+            return super().delete(*args, **kwargs)
+        except RestrictedError as exc:
+            raise UserFacingError(self.in_use) from exc
 
 
-class RentalUnit(TenantModel):
+class RentalUnit(KeptWhileUsed):
+    in_use = "This unit has a rent, invoices or municipal bills. Mark it inactive instead."
+
     name = models.CharField(max_length=100)
     address = models.CharField(max_length=255, blank=True)
     # Who the unit's invoices are made out to.
@@ -25,6 +47,8 @@ class RentalUnit(TenantModel):
     notes = models.TextField(blank=True)
     is_active = models.BooleanField(default=True)
     created_at = models.DateTimeField(auto_now_add=True)
+
+    objects = RentalUnitQuerySet.as_manager()
 
     class Meta:
         ordering = ["name"]
@@ -38,7 +62,9 @@ class RentalUnit(TenantModel):
         return self.name
 
 
-class PaymentMethod(TenantModel):
+class PaymentMethod(KeptWhileUsed):
+    in_use = "This payment method has transactions. Mark it inactive instead."
+
     class Kind(models.TextChoices):
         BANK_ACCOUNT = "bank_account", "Bank account"
         SAVINGS_ACCOUNT = "savings_account", "Savings account"
@@ -61,6 +87,8 @@ class PaymentMethod(TenantModel):
     notes = models.TextField(blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
+    objects = PaymentMethodQuerySet.as_manager()
+
     class Meta:
         ordering = ["name"]
         constraints = [
@@ -72,6 +100,10 @@ class PaymentMethod(TenantModel):
     def __str__(self):
         return self.name
 
+    @property
+    def is_savings(self) -> bool:
+        return self.kind == self.Kind.SAVINGS_ACCOUNT
+
 
 class Beneficiary(TenantModel):
     """Someone a payment goes to (or comes from), e.g. a partner who gets a share of the rent."""
@@ -80,6 +112,8 @@ class Beneficiary(TenantModel):
     relationship = models.CharField(max_length=100, blank=True)
     notes = models.TextField(blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
+
+    objects = BeneficiaryQuerySet.as_manager()
 
     class Meta:
         ordering = ["name"]
@@ -100,6 +134,8 @@ class Tag(TenantModel):
     # System tags (e.g. "maintenance", made with each realm) can be renamed but not deleted.
     is_system = models.BooleanField(default=False)
 
+    objects = TagQuerySet.as_manager()
+
     class Meta:
         ordering = ["name"]
         constraints = [
@@ -109,15 +145,10 @@ class Tag(TenantModel):
     def __str__(self):
         return self.name
 
-
-class TransactionQuerySet(models.QuerySet):
-    def totals(self) -> dict[str, Decimal]:
-        """{"income": .., "expense": .., "net": ..}; transfers count as neither."""
-        agg = self.aggregate(
-            income=Coalesce(Sum("amount", filter=Q(kind=Transaction.Kind.INCOME)), ZERO),
-            expense=Coalesce(Sum("amount", filter=Q(kind=Transaction.Kind.EXPENSE)), ZERO),
-        )
-        return {**agg, "net": agg["income"] - agg["expense"]}
+    def delete(self, *args, **kwargs):
+        if self.is_system:
+            raise UserFacingError(f'"{self.name}" is a system tag.')
+        return super().delete(*args, **kwargs)
 
 
 class Transaction(TenantModel):

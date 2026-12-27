@@ -16,11 +16,12 @@ from decimal import Decimal
 from django.db import models
 from django.db.models import F, OuterRef, Q
 
+from apps.core.dates import month_start
+from apps.core.money import ZERO
 from apps.ledger.models import RentalUnit, Transaction
 from apps.realms.models import RealmTemplate, TenantModel
 
 from .querysets import (
-    ZERO,
     BillPaymentQuerySet,
     BillQuerySet,
     BillTemplateQuerySet,
@@ -142,7 +143,7 @@ class Bill(TenantModel):
         return f"Bill {self.account_number} {self.period:%Y-%m}"
 
     def save(self, *args, **kwargs):
-        self.period = self.period.replace(day=1)
+        self.period = month_start(self.period)
         super().save(*args, **kwargs)
 
     # What the municipality is owed. These read `units__lines` and `payments` with .all(), so
@@ -191,7 +192,8 @@ class Bill(TenantModel):
         """
         used = BillPayment.objects.filter(transaction=OuterRef("pk"))
         rows = (
-            Transaction.objects.filter(realm=self.realm_id, kind=Transaction.Kind.EXPENSE)
+            Transaction.objects.in_realm(self.realm_id)
+            .expenses()
             .exclude(bill_payments__bill=self)
             .annotate(left=F("amount") - sum_of(used, "transaction", "amount"))
             .filter(left__gt=0)

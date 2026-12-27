@@ -23,11 +23,12 @@ from decimal import ROUND_HALF_UP, Decimal
 from pypdf import PdfReader
 from pypdf.errors import PdfReadError
 
+from apps.core.dates import month_start
 from apps.core.errors import UserFacingError
+from apps.core.money import ZERO
 
 from .allocation import OWNER, SPLIT, UNIT, allocation_for
 
-ZERO = Decimal("0.00")
 CENT = Decimal("0.01")
 VAT_RATE = Decimal("0.15")
 # George pro-rates water's tariff bands and free allowance by reading days over this month.
@@ -1022,9 +1023,7 @@ def read_bill(text: str, layout: dict, owners: dict | None = None, units=None) -
         )
 
     period = (
-        date.fromisoformat(bill["statement_date"]).replace(day=1)
-        if bill["statement_date"]
-        else None
+        month_start(date.fromisoformat(bill["statement_date"])) if bill["statement_date"] else None
     )
     return {
         "format": bill["format"],

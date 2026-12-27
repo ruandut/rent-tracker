@@ -12,10 +12,11 @@ from django.db import transaction
 from django.dispatch import receiver
 
 from apps.core.errors import UserFacingError
+from apps.core.money import ZERO, rand
 from apps.ledger.models import RentalUnit, Transaction
 from apps.ledger.signals import transaction_changing
 
-from .models import ZERO, Bill, BillLine, BillPayment, BillTemplate, BillUnit, Meter
+from .models import Bill, BillLine, BillPayment, BillTemplate, BillUnit, Meter
 from .pdf_reader import extract_text, read_bill
 from .signals import bill_deleting, bill_saved
 
@@ -69,7 +70,7 @@ def draft_from_pdf(template: BillTemplate, data: bytes) -> dict:
     """What a bill PDF says, as a draft for the editor. Nothing is saved. `existing_bill` is the
     one already logged for that account and month."""
     realm = template.realm_id
-    units = set(RentalUnit.objects.filter(realm=realm).values_list("id", flat=True))
+    units = set(RentalUnit.objects.in_realm(realm).values_list("id", flat=True))
     meters = Meter.objects.in_realm(realm).units_by_number()
     draft = read_bill(extract_text(data), template.definition, meters, units)
     existing = Bill.objects.in_realm(realm).filter(
@@ -91,7 +92,7 @@ def link_payments(bill: Bill, payments: list[dict]) -> None:
     # Locked in a fixed order, so two people linking the same payment can't overspend it.
     bill.refresh_from_db(from_queryset=_locked(bill))
     ids = [row["transaction"].pk for row in payments]
-    rows = Transaction.objects.filter(realm=bill.realm_id, pk__in=ids).order_by("pk")
+    rows = Transaction.objects.in_realm(bill.realm_id).filter(pk__in=ids).order_by("pk")
     locked = {tx.pk: tx for tx in rows.select_for_update()}
     bill.payments.filter(transaction__in=ids).delete()
 
@@ -115,10 +116,10 @@ def link_payments(bill: Bill, payments: list[dict]) -> None:
 
 
 def _too_much(tx: Transaction, left: Decimal) -> str:
-    name = f"The payment of R {tx.amount:,.2f} on {tx.date:%d %b %Y}"
+    name = f"The payment of {rand(tx.amount)} on {tx.date:%d %b %Y}"
     if left <= 0:
         return f"{name} is already used up by other bills."
-    return f"{name} has only R {left:,.2f} left to link."
+    return f"{name} has only {rand(left)} left to link."
 
 
 @receiver(transaction_changing, dispatch_uid="bills.keep_linked_payment")

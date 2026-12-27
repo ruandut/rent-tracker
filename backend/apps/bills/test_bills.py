@@ -71,7 +71,7 @@ def test_at_0004_01_a_bill_splits_between_units_and_fills_both_tables(api, units
     assert data["total_vat"] == pytest.approx(20)
     assert data["services"]["Water"]["usage"] == pytest.approx(14)
 
-    water = UtilityReading.objects.get(kind="water")
+    water = UtilityReading.objects.across_realms().get(kind="water")
     assert (water.rental_unit, water.usage, water.cost) == (
         main,
         Decimal("14.00"),
@@ -81,9 +81,9 @@ def test_at_0004_01_a_bill_splits_between_units_and_fills_both_tables(api, units
     assert water.bill_id == data["id"]
 
     # Prepaid electricity is billed with no usage: the row says unknown, not zero.
-    electricity = UtilityReading.objects.get(kind="electricity")
+    electricity = UtilityReading.objects.across_realms().get(kind="electricity")
     assert (electricity.rental_unit, electricity.usage) == (flat, None)
-    charge = MunicipalCharge.objects.get()
+    charge = MunicipalCharge.objects.across_realms().get()
     assert (charge.rental_unit, charge.amount) == (main, Decimal("900.00"))
 
 
@@ -92,7 +92,7 @@ def test_at_0004_02_any_number_of_units_share_a_bill(api, units, realm):
     payload = body(units)
     payload["units"].append({"rental_unit": third.id, "lines": [line("water", "5.00")]})
     assert api.post(URL, payload, format="json").status_code == 201
-    assert UtilityReading.objects.filter(rental_unit=third).count() == 1
+    assert UtilityReading.objects.across_realms().filter(rental_unit=third).count() == 1
 
 
 def test_at_0004_03_a_bill_needs_a_unit(api, units):
@@ -130,14 +130,14 @@ def test_at_0004_08_two_meters_on_a_unit_add_up(api, units):
         }
     ]
     assert api.post(URL, payload, format="json").status_code == 201
-    reading = UtilityReading.objects.get()
+    reading = UtilityReading.objects.across_realms().get()
     assert (reading.usage, reading.meter_reading) == (Decimal("27.00"), None)
 
 
 def test_at_0004_09_editing_a_bill_updates_its_rows(api, units):
     main, flat = units
     bill = api.post(URL, body(units), format="json").json()
-    charge_id = MunicipalCharge.objects.get().id
+    charge_id = MunicipalCharge.objects.across_realms().get().id
 
     res = api.patch(
         f"{URL}{bill['id']}/",
@@ -155,11 +155,11 @@ def test_at_0004_09_editing_a_bill_updates_its_rows(api, units):
 
     assert res.status_code == 200, res.json()
     assert len(res.json()["units"]) == 1
-    charge = MunicipalCharge.objects.get()
+    charge = MunicipalCharge.objects.across_realms().get()
     assert (charge.id, charge.amount) == (charge_id, Decimal("750.00"))
     assert charge.period.isoformat() == "2026-11-01"
     # The flat left the bill, so its electricity reading goes too.
-    assert not UtilityReading.objects.filter(rental_unit=flat).exists()
+    assert not UtilityReading.objects.across_realms().filter(rental_unit=flat).exists()
 
 
 def test_at_0004_10_a_header_only_edit_keeps_the_units(api, units):
@@ -167,7 +167,7 @@ def test_at_0004_10_a_header_only_edit_keeps_the_units(api, units):
     res = api.patch(f"{URL}{bill['id']}/", {"notes": "paid"}, format="json")
     assert res.status_code == 200, res.json()
     assert len(res.json()["units"]) == 2
-    assert UtilityReading.objects.count() == 2
+    assert UtilityReading.objects.across_realms().count() == 2
 
 
 def test_at_0004_11_deleting_a_bill_removes_only_its_rows(api, units, realm):
@@ -177,8 +177,8 @@ def test_at_0004_11_deleting_a_bill_removes_only_its_rows(api, units, realm):
     )
     bill = api.post(URL, body(units), format="json").json()
     assert api.delete(f"{URL}{bill['id']}/").status_code == 204
-    assert list(UtilityReading.objects.all()) == [manual]
-    assert not MunicipalCharge.objects.exists()
+    assert list(UtilityReading.objects.across_realms()) == [manual]
+    assert not MunicipalCharge.objects.across_realms().exists()
 
 
 def test_at_0004_12_a_reading_typed_by_hand_is_never_overwritten(api, units, realm):
@@ -197,8 +197,8 @@ def test_at_0004_12_a_reading_typed_by_hand_is_never_overwritten(api, units, rea
 
 def test_at_0004_13_a_bills_rows_change_only_on_the_bill(api, units):
     api.post(URL, body(units), format="json")
-    reading = UtilityReading.objects.get(kind="water")
-    charge = MunicipalCharge.objects.get()
+    reading = UtilityReading.objects.across_realms().get(kind="water")
+    charge = MunicipalCharge.objects.across_realms().get()
     assert api.patch(f"/api/readings/{reading.id}/", {"usage": "1"}).status_code == 400
     assert api.delete(f"/api/readings/{reading.id}/").status_code == 400
     assert api.delete(f"/api/charges/{charge.id}/").status_code == 400
@@ -355,7 +355,7 @@ def test_at_0004_19_a_custom_template_keeps_its_values_and_routes_lines(api, uni
     assert data["units"][0]["lines"][0]["extra"] == {"zone": "B"}
     assert data["services"]["Stormwater"]["total"] == pytest.approx(50)
     # The levy lands in its table; stormwater is set to stay on the bill only.
-    charge = MunicipalCharge.objects.get()
+    charge = MunicipalCharge.objects.across_realms().get()
     assert (charge.category, charge.amount) == ("levy", Decimal("115.00"))
 
 
@@ -492,7 +492,7 @@ def test_at_0012_01_the_owner_has_a_share_of_its_own(api, units):
         "Owner",
         1000,
     )
-    charge = MunicipalCharge.objects.get(rental_unit=None)
+    charge = MunicipalCharge.objects.across_realms().get(rental_unit=None)
     assert (charge.category, charge.amount) == ("rates_taxes", Decimal("1000.00"))
     listed = api.get("/api/charges/").json()
     assert {row["rental_unit_name"] for row in listed} == {"Main", "Owner"}
@@ -531,8 +531,8 @@ def test_at_0012_16_journals_are_counted_apart_from_the_month(api, units):
     listed = api.get(URL).json()[0]
     assert (listed["total"], listed["journals"]) == (1059.98, 4892)
     # Journals aren't the month's usage or charges.
-    assert not MunicipalCharge.objects.filter(amount=Decimal("4892.00")).exists()
-    assert UtilityReading.objects.get(kind="water").cost == Decimal("138.00")
+    assert not MunicipalCharge.objects.across_realms().filter(amount=Decimal("4892.00")).exists()
+    assert UtilityReading.objects.across_realms().get(kind="water").cost == Decimal("138.00")
 
 
 def test_at_0012_03_templates_say_where_charges_go(api, units):

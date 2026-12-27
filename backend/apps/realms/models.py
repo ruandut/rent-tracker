@@ -13,6 +13,8 @@ from django.utils import timezone
 
 from apps.core.errors import UserFacingError
 
+from .querysets import checking_constraints
+
 
 class Realm(models.Model):
     name = models.CharField(max_length=100)
@@ -36,6 +38,10 @@ class TenantModel(models.Model):
 
     class Meta:
         abstract = True
+
+    def validate_constraints(self, *args, **kwargs):
+        with checking_constraints():
+            super().validate_constraints(*args, **kwargs)
 
 
 class RealmTemplate(TenantModel):

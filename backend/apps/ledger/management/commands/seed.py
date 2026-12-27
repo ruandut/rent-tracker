@@ -84,7 +84,7 @@ class Command(BaseCommand):
                 model.objects.filter(realm=realm).delete()
             for model in (Transaction, PaymentMethod, Beneficiary, RentalUnit):
                 model.objects.filter(realm=realm).delete()
-            Tag.objects.filter(realm=realm, is_system=False).delete()
+            Tag.objects.in_realm(realm).filter(is_system=False).delete()
 
         units = {
             name: RentalUnit.objects.get_or_create(

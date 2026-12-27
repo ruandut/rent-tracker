@@ -11,6 +11,7 @@ What puts it inside one:
 - `in_realm(realm)`, the usual way;
 - a filter on `realm`, as RealmScopedViewSet, `get_or_create` and Django's uniqueness checks use;
 - a related object: `bill.invoices` is one bill's rows, so one realm's;
+- Django checking a model's own constraints, which only answers whether a row would clash;
 - `across_realms()`, for work on every realm at once. Each use is listed, with its reason, in
   test_isolation.py.
 
@@ -18,6 +19,8 @@ A link followed forwards (`invoice.bill`) and a cascade use Django's plain manag
 from a row that was already reached.
 """
 
+from contextlib import contextmanager
+from contextvars import ContextVar
 from functools import wraps
 
 from django.db import models
@@ -27,6 +30,19 @@ REALM_LOOKUPS = {"realm", "realm_id", "realm__id", "realm__pk"}
 
 class UnscopedQuery(RuntimeError):
     """A query on rows that belong to a realm, without saying which realm."""
+
+
+_checking_constraints = ContextVar("checking_constraints", default=False)
+
+
+@contextmanager
+def checking_constraints():
+    """For TenantModel.validate_constraints: a unit's readings needn't name the unit's realm."""
+    token = _checking_constraints.set(True)
+    try:
+        yield
+    finally:
+        _checking_constraints.reset(token)
 
 
 def realm_id_of(realm) -> int:
@@ -75,7 +91,8 @@ class TenantQuerySet(models.QuerySet):
 
     def _check_realm(self):
         related = self._hints.get("instance") is not None
-        if self._in_a_realm or related or self.query.is_empty():
+        known = self._in_a_realm or related or self.query.is_empty()
+        if known or _checking_constraints.get():
             return
         name = self.model.__name__
         raise UnscopedQuery(f"Which realm's? Start with {name}.objects.in_realm(realm).")

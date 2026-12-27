@@ -7,14 +7,13 @@ from django.db import models
 
 from apps.bills.models import Bill
 from apps.core.errors import UserFacingError
+from apps.core.money import ZERO
 from apps.ledger.models import RentalUnit, Transaction
 from apps.realms.models import TenantModel
 
 from ..lines import bill_lines, custom_line, rent_line, totals
 from ..querysets import CombinedShareQuerySet, InvoiceQuerySet
 from .rent import RentSchedule
-
-ZERO = Decimal("0.00")
 
 
 class Invoice(TenantModel):

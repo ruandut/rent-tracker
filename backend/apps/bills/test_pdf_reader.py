@@ -221,7 +221,7 @@ def test_at_0011_09_a_draft_saves_as_is(api, realm):
     res = api.post("/api/bills/", body, format="json")
     assert res.status_code == 201, res.json()
     assert res.json()["total"] == pytest.approx(float(draft["values"]["stated_total"]))
-    water = UtilityReading.objects.get(kind="water", rental_unit=unit)
+    water = UtilityReading.objects.across_realms().get(kind="water", rental_unit=unit)
     # Both meters' usage, and every water charge including the basic one.
     assert (water.usage, water.cost) == (Decimal("60.00"), Decimal("1979.44"))
 
@@ -297,7 +297,7 @@ def test_at_0011_12_a_split_draft_feeds_each_units_readings(api, linked):
     assert res.json()["total"] == pytest.approx(float(draft["values"]["stated_total"]))
     usage = {
         reading.rental_unit: reading.usage
-        for reading in UtilityReading.objects.filter(kind="water")
+        for reading in UtilityReading.objects.across_realms().filter(kind="water")
     }
     assert usage == {house: Decimal("9.00"), flat: Decimal("51.00")}
 

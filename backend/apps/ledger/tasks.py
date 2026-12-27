@@ -15,7 +15,7 @@ hatchet = get_hatchet()
 def ledger_ping(input: None, ctx: Context) -> dict:
     from .models import Transaction
 
-    return {"transactions": Transaction.objects.count()}
+    return {"transactions": Transaction.objects.across_realms().count()}
 
 
 TASKS = [ledger_ping]

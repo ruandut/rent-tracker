@@ -1,16 +1,30 @@
 from rest_framework import serializers
-from rest_framework.validators import UniqueTogetherValidator
 
+from apps.core.dates import month_start
 from apps.realms.access import RealmScopedSerializer
 
 from .models import MunicipalCharge, UtilityReading
 
 
-def _first_of_month(value):
-    return value.replace(day=1)
+class BilledRowSerializer(RealmScopedSerializer):
+    def to_internal_value(self, data):
+        # Normalise before the uniqueness check runs, so any day in a month collides correctly.
+        value = super().to_internal_value(data)
+        if "period" in value:
+            value["period"] = month_start(value["period"])
+        return value
+
+    def update(self, instance, validated_data):
+        instance.edit(**validated_data)
+        return instance
 
 
-class UtilityReadingSerializer(RealmScopedSerializer):
+class UtilityReadingSerializer(BilledRowSerializer):
+    realm_unique = {
+        ("rental_unit", "kind", "period"): (
+            "There is already a reading for this unit, type and month."
+        )
+    }
     rental_unit_name = serializers.CharField(source="rental_unit.name", read_only=True)
 
     class Meta:
@@ -28,23 +42,10 @@ class UtilityReadingSerializer(RealmScopedSerializer):
             "bill",
         ]
         read_only_fields = ["bill"]
-        validators = [
-            UniqueTogetherValidator(
-                queryset=UtilityReading.objects.all(),
-                fields=["rental_unit", "kind", "period"],
-                message="There is already a reading for this unit, type and month.",
-            )
-        ]
-
-    def to_internal_value(self, data):
-        # Normalise before the uniqueness check runs, so any day in a month collides correctly.
-        value = super().to_internal_value(data)
-        if "period" in value:
-            value["period"] = _first_of_month(value["period"])
-        return value
+        validators = []  # realm_unique replaces the model constraint's own
 
 
-class MunicipalChargeSerializer(RealmScopedSerializer):
+class MunicipalChargeSerializer(BilledRowSerializer):
     """A charge with no rental unit is the owner's."""
 
     rental_unit_name = serializers.SerializerMethodField()
@@ -67,6 +68,3 @@ class MunicipalChargeSerializer(RealmScopedSerializer):
 
     def get_rental_unit_name(self, charge) -> str:
         return charge.rental_unit.name if charge.rental_unit else "Owner"
-
-    def validate_period(self, value):
-        return _first_of_month(value)

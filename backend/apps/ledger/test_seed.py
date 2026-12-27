@@ -12,7 +12,7 @@ from apps.ledger.models import RentalUnit, Transaction
 def test_reset_starts_over_whatever_the_demo_realm_holds(db, settings):
     settings.DEBUG = True
     call_command("seed")
-    flat = RentalUnit.objects.get(name="Flat A")
+    flat = RentalUnit.objects.across_realms().get(name="Flat A")
     rent = RentSchedule.objects.create(
         realm=flat.realm,
         rental_unit=flat,
@@ -25,7 +25,7 @@ def test_reset_starts_over_whatever_the_demo_realm_holds(db, settings):
     call_command("seed", "--reset")
     assert not Invoice.objects.in_realm(flat.realm).exists()
     assert not RentSchedule.objects.in_realm(flat.realm).exists()
-    assert RentalUnit.objects.get(name="Flat A").pk != flat.pk
+    assert RentalUnit.objects.across_realms().get(name="Flat A").pk != flat.pk
     assert Transaction.objects.filter(realm=flat.realm).exists()
 
 

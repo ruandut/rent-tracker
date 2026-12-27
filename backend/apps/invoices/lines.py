@@ -5,6 +5,7 @@ from datetime import date
 from decimal import ROUND_HALF_UP, Decimal
 
 from apps.bills.models import BillUnit
+from apps.core.money import ZERO
 
 CENTS = Decimal("0.01")
 
@@ -12,7 +13,7 @@ CENTS = Decimal("0.01")
 def totals(lines: list[dict]) -> dict[str, Decimal]:
     """The lines added up: {"amount_excl": .., "vat": .., "total": ..}."""
     return {
-        name: sum((Decimal(line[name]) for line in lines), Decimal("0.00"))
+        name: sum((Decimal(line[name]) for line in lines), ZERO)
         for name in ("amount_excl", "vat", "total")
     }
 

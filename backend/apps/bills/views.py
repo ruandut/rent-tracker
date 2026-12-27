@@ -3,11 +3,11 @@ from django.shortcuts import get_object_or_404
 from django.utils.http import content_disposition_header
 from rest_framework import status
 from rest_framework.decorators import action
-from rest_framework.exceptions import NotFound, ValidationError
+from rest_framework.exceptions import NotFound
 from rest_framework.parsers import MultiPartParser
 from rest_framework.response import Response
 
-from apps.core.filters import RangeFilter
+from apps.core.filters import RangeFilter, id_param
 from apps.realms.access import RealmScopedViewSet
 
 from .models import Bill, BillAttachment, BillTemplate, Meter
@@ -61,22 +61,15 @@ class BillViewSet(RealmScopedViewSet):
             return Bill.objects.detailed()
         qs = Bill.objects.listed()
         params = self.request.query_params
-        if tx := params.get("transaction"):
-            if not tx.isdigit():
-                raise ValidationError({"transaction": "Must be an id."})
+        if tx := id_param(self.request, "transaction"):
             # One payment's bills, whatever the date range.
             return qs.filter(payments__transaction_id=tx)
         if params.get("status") == "settled":
             qs = qs.settled()
         elif params.get("status") == "unsettled":
             qs = qs.unsettled()
-        f = RangeFilter.from_request(self.request)
-        # A month counts as "in range" if any part of it is: compare against the month start.
-        date_from = f.date_from.replace(day=1) if f.date_from else None
-        in_range = RangeFilter(date_from, f.date_to, f.unit)
-        return qs.filter(
-            in_range.q(date_field="period", unit_field="units__rental_unit")
-        ).distinct()
+        months = RangeFilter.from_request(self.request).months()
+        return qs.filter(months.q(date_field="period", unit_field="units__rental_unit")).distinct()
 
     @action(detail=False, methods=["post"], url_path="read-pdf", parser_classes=[MultiPartParser])
     def read_pdf(self, request):
