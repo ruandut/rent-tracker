@@ -1,8 +1,9 @@
 import { Download, FileUp, ScanText, X } from "lucide-react";
-import { useMemo, useRef } from "react";
+import { useRef } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
+import { useObjectUrl } from "@/lib/use-object-url";
 
 import { useBillFile, useRemoveBillFile } from "./api";
 import type { Bill } from "./types";
@@ -35,8 +36,7 @@ export function BillSource({
   const name = file?.name ?? saved?.filename;
   const type = file?.type ?? saved?.content_type ?? "";
 
-  // Not revoked: it's at most one small file per change, released when the page closes.
-  const url = useMemo(() => (blob ? URL.createObjectURL(blob) : null), [blob]);
+  const url = useObjectUrl(blob);
 
   const removeStored = useRemoveBillFile(bill?.id);
 
