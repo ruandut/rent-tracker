@@ -68,7 +68,7 @@ second factor stops that.
 
 ## Implementation notes
 - **Code:** `foundation.mfa`; `apps/accounts/urls.py` (`account_wide`); the SPA's
-  `src/routes/_app/security/` and `src/features/security/`, and the login form's second step.
+  `src/features/security/`, and `src/features/auth/second-step-form.tsx` for signing in.
 - **Tests:** `apps/accounts/test_mfa.py`; AT-0009-05 is in `apps/realms/test_isolation.py`.
 - **Not covered by a test:** passkeys and security keys in a real browser.
 - The same change added CI (`lint` and `test`, see CLAUDE.md), which has no scenarios here.

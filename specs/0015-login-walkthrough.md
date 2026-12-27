@@ -62,7 +62,7 @@ There's no frontend test runner yet, so every scenario here is **checked by hand
   Flat A and Garden Cottage) with Playwright, and checked by eye in light and dark.
 
 ## Implementation notes
-- **Code:** `src/features/showcase/` (slider and screenshots), `src/routes/login.tsx`,
+- **Code:** `src/features/showcase/` (slider and screenshots), `src/features/auth/login-page.tsx`,
   `src/index.css`. Committed as 8ed56b1.
 - **Tests:** none automated (no frontend test runner). How it was checked by hand wasn't
   recorded in the commit; this spec was written afterwards from the commit and the code.

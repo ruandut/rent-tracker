@@ -199,9 +199,9 @@ Built as designed. Details the design left open:
 - **Code:** `apps/bills/services.py` (linking, and the guard on linked ledger payments),
   `querysets.py` (the status filter), `models.py` (`BillPayment`, `Bill.settled_on`, the amounts
   and status worked out from them, and what's offered), `serializers.py`, `views.py`, migration
-  `bills.0009_bill_payments`. Frontend: `src/components/bill-payments.tsx` (the bill page's
-  section, its dialogs, the status chip, and the transaction dialog's Municipal bill section),
-  `src/routes/_app/bills/index.tsx`.
+  `bills.0009_bill_payments`. Frontend: `src/features/bills/` (the bill page's
+  section, its dialogs, the status chip, and the transaction dialog's Municipal bill section, and
+  the list).
 - **Tests:** `apps/bills/test_payments.py` (`test_at_0019_01` to `_13`);
   `test_at_0019_14_…` in `apps/realms/test_isolation.py`. 415 backend tests pass, as do
   `make check` and `vp build`.

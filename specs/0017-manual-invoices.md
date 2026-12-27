@@ -167,10 +167,10 @@ month for every kind, which is a change of its own.
   `views.py` (`POST /api/invoices/` for `kind: "custom"` only; PATCH/DELETE for unpaid hand-made
   invoices; the owner filter leaves them out), `pdf.py` (bill-to for someone who isn't a unit;
   quantity × price and VAT rate under a line), `emailing.py` (their email and greeting).
-  Frontend: `src/components/custom-invoice-dialog.tsx` (New invoice, and opening one),
-  `src/components/bill-invoices.tsx` (`PaidMenu` with Change payment and Mark unpaid, used on
-  the Invoices page and a bill's page; `useUnpay`; `PayDialog` changes an existing payment;
-  the Other chip), `src/routes/_app/invoices/index.tsx` (New invoice, the Other filter, Mark
+  Frontend, in `src/features/invoices/`: `custom-invoice-dialog.tsx` (New invoice, and opening one),
+  `payment-control.tsx` (the Paid menu, with Change payment and Mark unpaid, used on
+  the Invoices page and a bill's page; `useUnpayInvoice`; `PayDialog` changes an existing payment;
+  the Other chip), `invoices-page.tsx` (New invoice, the Other filter, Mark
   unpaid in the rent invoice dialog).
 - **Templates:** when the dialog's template isn't picked by hand, it follows the chosen unit's
   template, else the default, and is saved on the invoice, so the PDF keeps it.

@@ -118,7 +118,7 @@ splits itself.
 ## Implementation notes
 - **Backend:** `apps/bills/pdf_reader.py`, `allocate` and `lay_out` in the same file,
   `Meter` in `apps/bills/models.py`. **Frontend:** the PDF panel on the bill form,
-  `src/routes/_app/meters/`.
+  `src/features/meters/`.
 - **Tests:** `apps/bills/test_pdf_reader.py`, on an anonymised fixture of October 2026's
   statement. Realm isolation (meters, reading a PDF, meter numbers per realm) in
   `apps/realms/test_isolation.py`.

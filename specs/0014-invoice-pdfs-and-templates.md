@@ -91,8 +91,8 @@ Migrations: `ledger.0008` (tenant on units, bank details on payment methods) and
 ## Implementation notes
 Built as designed above.
 
-- **Code:** `apps/invoices/pdf.py`, `InvoiceTemplate` in `apps/invoices/models.py`,
-  `apps/ledger` (tenant fields, bank details), `src/routes/_app/invoice-templates/`.
+- **Code:** `apps/invoices/pdf.py`, `InvoiceTemplate` in `apps/invoices/models/`,
+  `apps/ledger` (tenant fields, bank details), `src/features/invoice-templates/`.
 - **Tests:** `apps/invoices/test_invoice_pdf.py`; realm isolation (templates can't take another
   realm's units; another realm's PDF isn't found) in `apps/realms/test_isolation.py`.
 - **Not tested:** how the PDF looks when opened, beyond the text it contains.

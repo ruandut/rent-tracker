@@ -176,8 +176,8 @@ the real bill: any number of units, and other municipalities' bills too.
 ## Implementation notes
 - **Backend:** `apps/bills` (`models.py`, `serializers.py`, `views.py`, `defaults.py` for
   George's template, `signals.py`),
-  `apps/utilities/services.py` (`sync_bill`). **Frontend:** `src/routes/_app/bills/`,
-  `src/routes/_app/templates/`.
+  `apps/utilities/services.py` (`sync_bill`). **Frontend:** `src/features/bills/`,
+  `src/features/bill-templates/`.
 - **One default:** `RealmTemplate` (`apps/realms/models.py`) keeps it, for bill and invoice
   templates alike. Only the API could lose it before; a realm that did gets one back the next time
   one of its templates is saved.

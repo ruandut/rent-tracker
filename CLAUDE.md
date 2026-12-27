@@ -33,7 +33,7 @@ releasable. Releasing is a separate, deliberate step: a version bump. The README
 
 | What | Where | Runs on | Does |
 |---|---|---|---|
-| CI | `.github/workflows/ci.yml` | every pull request; pushes to `main` | `lint`: ruff check and format (only the `lint` dependency group), the frontend's `vp build` and `vp check`, `docker buildx build --check .`. `test`: pytest against a Postgres 18 service with throwaway secrets. A newer push to the same ref cancels the older run. |
+| CI | `.github/workflows/ci.yml` | every pull request; pushes to `main` | `lint`: ruff check and format (only the `lint` dependency group), the frontend's `vp build`, `vp check` and `vp test run`, `docker buildx build --check .`. `test`: pytest against a Postgres 18 service with throwaway secrets. A newer push to the same ref cancels the older run. |
 | Publish image | `.github/workflows/publish-image.yml` | CI passing on a push to `main`; "Run workflow" on `main` | Builds the image once, pushes `main` and `sha-<commit>`, and releases when the version is new. Pre-releases (`a`/`b`/`rc`/`.dev`) get only their own tag, never `latest`. |
 | Dependabot | `.github/dependabot.yml` | weekly; security advisories as they land | Pull requests into `main`: grouped minor and patch updates per ecosystem (uv, npm, Actions, Docker), majors on their own. Vite+ is ignored and upgraded by hand (README). |
 | CodeQL | GitHub's default setup (Settings → Code security) | pull requests into `main`; pushes to `main`; weekly | Code scanning. A finding is a review comment on the pull request, and unresolved comments block the merge. |
@@ -162,8 +162,7 @@ both rulesets, in every repository that follows this flow: nothing in the repo e
 
 - TanStack Query owns server data, Zustand owns the access token (in memory, never persisted),
   the tab's realm and the shared filters, and TanStack Router owns the URL. Change realm only
-  through `enterRealm()`, which drops the old realm's cached data. Routes use one folder per
-  screen under `src/routes/_app/`.
+  through `enterRealm()`, which drops the old realm's cached data.
 - The refresh token is an HttpOnly cookie only `/api/auth/token/refresh/` and `logout/` read
   (django-foundation's spec 0018). Never put a token in `localStorage`, and never return one in
   a JSON body: answers that sign someone in go through `foundation.security.tokens.respond()`.
@@ -174,6 +173,26 @@ both rulesets, in every repository that follows this flow: nothing in the repo e
 - Colours must work in both light and dark mode.
 - Vite+ is upgraded by hand, not by Dependabot (README, "Upgrading Vite+"): `vite-plus` pins an
   exact `vite-plus-core`, and the catalog's `vite` alias in `pnpm-workspace.yaml` must match it.
+
+### Where frontend code goes
+
+| What it is | Where |
+|---|---|
+| A URL: its title, search params and guard | `src/routes/`, which names the feature's page and nothing more |
+| A screen, its parts, types and API calls | `src/features/<feature>/` |
+| Something two features' screens use that knows no feature | `src/components/`, `src/lib/`, `src/hooks/`, `src/stores/` |
+
+- A feature's `api.ts` is the only place its endpoints and query keys are written. It names a hook
+  for each thing the screens do (`useUnits`, `useSaveUnit`), built from `lib/queries.ts`.
+- A feature imports another's `api.ts`, `types.ts` or what its `index.ts` shares, and nothing else
+  inside it. Shared code never imports a feature.
+- Before writing a form, dialog, list or total, use what's there: `useCrudDialog` with
+  `RecordDialog`, `FormDialog`, `ConfirmDialog`, the fields in `components/form.tsx`, `ListState`
+  and `RecordState` (loading, empty and error states), `useForm`, and `lib/format.ts`.
+- Add money up in whole cents with `lib/money.ts`, never as decimals. The server owns every saved
+  amount; a total shown while typing must round like it, tested on the same cases.
+- `src/architecture.test.ts` checks what it can of this. If it fails, move the code; don't loosen
+  the test.
 
 ## Spec-driven workflow
 
@@ -195,7 +214,7 @@ if it's a feature of its own. If a spec conflicts with these rules, stop and rai
 
 ## Checking work
 
-- `make test` needs the dev Postgres from `make up`. `make check` runs lint, formatting and types.
+- `make test` needs the dev Postgres from `make up`, and runs the frontend's tests too. `make check` runs lint, formatting and types.
 - Test a route through the resolver and middleware, not just its regex and view separately.
 - Run new Hatchet behaviour against a real local worker. For Compose changes, run the `postgres`
   and `hatchet` services on a throwaway project, covering a fresh install and an upgrade.

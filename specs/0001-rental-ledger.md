@@ -94,9 +94,8 @@ and out of it, per unit, plus each unit's water and electricity use and the muni
 - **Backend:** `apps/ledger` (models, viewsets, `dashboard` view), `apps/utilities`,
   `apps/core/filters.py`. Annotated querysets call `order_by` explicitly, because Django drops
   `Meta.ordering` from aggregates (AT-0001-08).
-- **Frontend:** one route folder per screen under `src/routes/_app/` (`transactions`, `units`,
-  `payment-methods`, `beneficiaries`, `tags`, `utilities`, `charges`, and the dashboard at
-  `index.tsx`); the shared filters live in Zustand.
+- **Frontend:** a folder per feature under `src/features/` (`transactions`, `units`,
+  `payment-methods`, `beneficiaries`, `tags`, `utilities`, `charges`, `dashboard`, `filters`); the shared filters live in Zustand.
 - **Tests:** `apps/ledger/test_ledger.py` and `apps/utilities/test_utilities.py`. Realm
   isolation for these endpoints is in `apps/realms/test_isolation.py` (added with 0006).
 - **Checked by hand only:** the phone layout (257de32), light and dark mode. No frontend tests.

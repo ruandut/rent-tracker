@@ -37,7 +37,7 @@ or in **My rentals** if your database predates realms.
 ```bash
 make seed      # demo data (idempotent)
 make reseed    # wipe ledger + utility data and seed again
-make test      # backend tests (pytest)
+make test      # backend tests (pytest) and frontend tests (vp test)
 make check     # ruff + vp check (lint, format, types)
 make down      # stop Docker (data kept); `docker compose down -v` deletes it
 ```
@@ -227,7 +227,7 @@ step, and servers only ever run releases.
 
 | Step | Workflow | What happens |
 |---|---|---|
-| Pull request | CI (`.github/workflows/ci.yml`) | `lint` (ruff, the frontend's build and `vp check`, the Dockerfile's lint) and `test` (pytest against Postgres 18), side by side. Both are required. |
+| Pull request | CI (`.github/workflows/ci.yml`) | `lint` (ruff, the frontend's build, `vp check` and tests, the Dockerfile's lint) and `test` (pytest against Postgres 18), side by side. Both are required. |
 | Pull request | CodeQL (GitHub's default setup) | Scans the change; findings show up as review comments. |
 | Merge to `main` | CI | Runs again on `main`. |
 | CI passes on `main` | Publish image (`.github/workflows/publish-image.yml`) | Builds the image once and pushes it to GitHub's registry as `main` and `sha-<commit>`. If the version is new, also releases it (below). |
