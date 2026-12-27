@@ -6,7 +6,11 @@ from datetime import datetime, timedelta
 from django.db import models
 from django.utils import timezone
 
+from apps.core.errors import UserFacingError
 from apps.realms.models import Realm, TenantModel
+
+from .crypto import encrypt
+from .querysets import SummaryScheduleQuerySet
 
 
 class DeliverySettings(models.Model):
@@ -30,6 +34,31 @@ class DeliverySettings(models.Model):
     @classmethod
     def load(cls, realm: Realm) -> DeliverySettings:
         return cls.objects.get_or_create(realm=realm)[0]
+
+    def change(self, smtp_password: str = "", telegram_bot_token: str = "", **fields) -> None:
+        """Saves new settings. A blank credential means "leave it as it is", since the form can
+        never show the saved one.
+
+        A saved password only ever goes to the server it was saved for: otherwise anyone who can
+        change the server could have it sent to theirs. Removing the server forgets it.
+        """
+        moved = any(
+            name in fields and fields[name] != getattr(self, name)
+            for name in ("smtp_host", "smtp_port", "smtp_use_tls")
+        )
+        for name, value in fields.items():
+            setattr(self, name, value)
+        if fields.get("smtp_host") == "":
+            self.smtp_password_encrypted = ""
+        if smtp_password:
+            self.smtp_password_encrypted = encrypt(smtp_password)
+        elif moved and self.smtp_host and self.smtp_password_encrypted:
+            raise UserFacingError(
+                "Enter the password again to change the mail server.", field="smtp_password"
+            )
+        if telegram_bot_token:
+            self.telegram_bot_token_encrypted = encrypt(telegram_bot_token)
+        self.save()
 
 
 def next_occurrence(start: datetime, frequency: str, after: datetime) -> datetime | None:
@@ -82,8 +111,26 @@ class SummarySchedule(TenantModel):
     last_error = models.TextField(blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
+    objects = SummaryScheduleQuerySet.as_manager()
+
     class Meta:
         ordering = ["name"]
 
     def __str__(self):
         return self.name
+
+    def reschedule(self, after: datetime | None = None) -> None:
+        """Sets the next run, from now unless told. One with nothing left to run is switched off,
+        like a one-off whose time has passed."""
+        self.next_run_at = next_occurrence(self.start_at, self.frequency, after or timezone.now())
+        if self.next_run_at is None:
+            self.is_enabled = False
+        self.save(update_fields=["next_run_at", "is_enabled"])
+
+    def record_sent(self) -> None:
+        self.last_sent_at, self.last_error = timezone.now(), ""
+        self.save(update_fields=["last_sent_at", "last_error"])
+
+    def record_failure(self, reason: str) -> None:
+        self.last_error = reason
+        self.save(update_fields=["last_error"])

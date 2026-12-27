@@ -10,10 +10,10 @@ from django.contrib.auth import get_user_model
 from django.core import mail
 from django.core.management import call_command
 from django.utils import timezone
-from rest_framework.exceptions import ValidationError
 from rest_framework.test import APIClient
 
 from apps.bills.models import BillPayment, BillTemplate
+from apps.core.errors import UserFacingError
 from apps.ledger.models import PaymentMethod, Tag
 from apps.notifications import services as notification_services
 from apps.notifications.models import DeliverySettings, SummarySchedule
@@ -172,6 +172,7 @@ def test_at_0006_15_the_last_admin_hands_over_first(api, user, realm, member):
     url = f"/api/realms/{realm.id}/leave/"
     assert api.post(url).status_code == 400
     assert api.post(url, {"new_admin": 99999}).status_code == 400
+    assert api.post(url, {"new_admin": "abc"}).status_code == 400
     assert api.post(url, {"new_admin": member.id}).status_code == 204
     assert RealmMembership.objects.get(realm=realm).user == member
     assert RealmMembership.objects.get(realm=realm).is_admin
@@ -340,7 +341,7 @@ def test_a_member_opening_someones_link_doesnt_use_it_up(api, invited):
 def test_two_answers_at_once_count_as_one(realm, invited):
     first, second = (RealmInvitation.objects.get() for _ in range(2))
     services.accept(first, invited)
-    with pytest.raises(ValidationError):
+    with pytest.raises(UserFacingError):
         services.register(second, "second", "a-long-passphrase")
     assert not User.objects.filter(username="second").exists()
 
@@ -404,7 +405,7 @@ def test_at_0006_46_summaries_to_someone_who_left_stop(api, realm, member, how):
         api.delete(f"/api/realms/{realm.id}/members/{member.id}/")
     else:
         client_for(member).post(f"/api/realms/{realm.id}/leave/")
-    enabled = SummarySchedule.objects.filter(is_enabled=True)
+    enabled = SummarySchedule.objects.across_realms().filter(is_enabled=True)
     assert set(enabled) == {mine, elsewhere} and theirs not in enabled
 
 

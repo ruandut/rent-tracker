@@ -168,7 +168,7 @@ def test_create_sets_next_run(api):
 def test_at_0003_13_a_past_start_rolls_forward(api):
     start = (timezone.now() - timedelta(days=40)).isoformat()
     res = api.post("/api/notifications/schedules/", {**BODY, "start_at": start}, format="json")
-    item = SummarySchedule.objects.get(pk=res.json()["id"])
+    item = SummarySchedule.objects.across_realms().get(pk=res.json()["id"])
     assert item.next_run_at > timezone.now()
 
 

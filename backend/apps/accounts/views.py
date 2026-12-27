@@ -19,7 +19,7 @@ def me(request):
         current = resolve_membership(request)
     except PermissionDenied:
         current = None
-    realms = RealmMembership.objects.filter(user=user).select_related("realm")
+    realms = RealmMembership.objects.of(user)
     return Response(
         {
             "id": user.id,

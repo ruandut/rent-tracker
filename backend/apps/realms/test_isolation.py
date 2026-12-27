@@ -471,6 +471,7 @@ def test_at_0017_10_another_realm_cannot_see_or_use_hand_made_invoices(api, real
 ACROSS_REALMS = {
     "invoices/services.py::make_due_rent_invoices": "the hourly job, for every realm's rents",
     "ledger/tasks.py::ledger_ping": "counts every entry, to show the worker reaches the database",
+    "notifications/services.py::_claim_next_due": "the worker, for every realm's summaries",
     "realms/admin.py::everyones": "the Django admin, for whoever runs the app",
 }
 

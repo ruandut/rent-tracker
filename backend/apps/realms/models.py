@@ -9,10 +9,10 @@ from datetime import timedelta
 
 from django.conf import settings
 from django.db import models, transaction
-from django.utils import timezone
 
 from apps.core.errors import UserFacingError
 
+from .membership import InvitationQuerySet, MembershipQuerySet
 from .querysets import checking_constraints
 
 
@@ -90,6 +90,8 @@ class RealmMembership(models.Model):
     role = models.CharField(max_length=10, choices=Role.choices, default=Role.MEMBER)
     joined_at = models.DateTimeField(auto_now_add=True)
 
+    objects = MembershipQuerySet.as_manager()
+
     class Meta:
         ordering = ["joined_at", "id"]
         constraints = [
@@ -102,15 +104,6 @@ class RealmMembership(models.Model):
     @property
     def is_admin(self) -> bool:
         return self.role == self.Role.ADMIN
-
-
-class InvitationQuerySet(models.QuerySet):
-    def open(self):
-        """Not answered yet, and not expired: the ones whose link still works."""
-        return self.filter(
-            status=RealmInvitation.Status.PENDING,
-            created_at__gt=timezone.now() - RealmInvitation.LIFETIME,
-        )
 
 
 class RealmInvitation(models.Model):
@@ -182,3 +175,7 @@ class Profile(models.Model):
     @classmethod
     def of(cls, user) -> Profile:
         return cls.objects.get_or_create(user=user)[0]
+
+    def focus(self, realm: Realm | None) -> None:
+        self.focused_realm = realm
+        self.save(update_fields=["focused_realm"])

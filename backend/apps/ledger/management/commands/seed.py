@@ -73,9 +73,7 @@ class Command(BaseCommand):
             user.save()
 
         # The demo user's oldest realm, which is where the realms migration put earlier demo data.
-        membership = (
-            RealmMembership.objects.filter(user=user).select_related("realm").order_by("id").first()
-        )
+        membership = RealmMembership.objects.of(user).first()
         realm = membership.realm if membership else create_realm(user, DEMO_REALM)
 
         if reset:
