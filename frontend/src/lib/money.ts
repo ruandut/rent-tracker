@@ -6,7 +6,8 @@ import { formatMoney } from "@/lib/format";
  */
 export const toCents = (value: number | string) => Math.round(Number(value) * 100);
 
-export const sumCents = <T>(rows: T[], cents: (row: T) => number) =>
-  rows.reduce((sum, row) => sum + cents(row), 0);
+/** What `amount` comes to over every row, in cents. */
+export const sumCents = <T>(rows: T[] | undefined, amount: (row: T) => number | string) =>
+  rows?.reduce((sum, row) => sum + toCents(amount(row)), 0) ?? 0;
 
 export const formatCents = (cents: number) => formatMoney(cents / 100);

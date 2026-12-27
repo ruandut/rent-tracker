@@ -1,6 +1,6 @@
-import { TagPill } from "@/components/tag-pill";
 import { Money } from "@/components/money";
 import { flexCell } from "@/components/page";
+import { TagPill } from "@/components/tag-pill";
 import {
   Table,
   TableBody,
@@ -9,10 +9,12 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { useAll } from "@/lib/api";
+import type { Tag } from "@/features/tags/types";
 import { formatDate } from "@/lib/format";
-import type { Tag, Transaction } from "@/lib/types";
+import { useAll } from "@/lib/queries";
 import { cn } from "@/lib/utils";
+
+import type { Transaction } from "./types";
 
 const accountLabel = (row: Transaction) =>
   row.kind === "transfer"

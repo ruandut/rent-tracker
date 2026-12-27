@@ -30,9 +30,11 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import type { Bill } from "@/features/bills/types";
+import type { Invoice, WaitingShare } from "@/features/invoices/types";
+import type { Transaction } from "@/features/transactions/types";
 import { api, apiBlob } from "@/lib/api";
 import { formatDate, formatMoney, parseLocal, today, toIso } from "@/lib/format";
-import type { Bill, Invoice, Transaction, WaitingShare } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 const cents = (value: number | string) => Math.round(Number(value) * 100);

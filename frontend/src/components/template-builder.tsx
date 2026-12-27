@@ -15,7 +15,6 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { useAll, useRemove, useSave } from "@/lib/queries";
 import {
   type Allocation,
   BILL_BUILTINS,
@@ -27,12 +26,13 @@ import {
   FIELD_TYPES,
   type FieldType,
   LINE_BUILTINS,
-  type RentalUnit,
   type TemplateDefinition,
   type TemplateField,
   type TemplateItem,
   type TemplateSection,
-} from "@/lib/types";
+} from "@/features/bill-templates/types";
+import type { RentalUnit } from "@/features/units/types";
+import { useAll, useRemove, useSave } from "@/lib/queries";
 
 let nextId = 1;
 const newKey = (prefix: string) => `${prefix}_${Date.now().toString(36)}_${nextId++}`;

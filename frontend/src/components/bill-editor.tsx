@@ -42,26 +42,28 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
-import { parseBillAmount } from "@/features/bills/amounts";
-import { api, apiBlob } from "@/lib/api";
-import { formatDate, formatMoney, formatMonth, thisMonth } from "@/lib/format";
-import { useAll, useRemove } from "@/lib/queries";
 import {
-  type Bill,
   BILL_BUILTINS,
   BILL_CHARGE_TYPES,
   type BillChargeType,
-  type BillLayout,
-  type BillLine,
-  type BillPdfDraft,
-  type BillPdfLine,
-  type BillPdfMeter,
   LINE_BUILTINS,
-  METER_KINDS,
-  type RentalUnit,
   type TemplateField,
   type TemplateSection,
-} from "@/lib/types";
+} from "@/features/bill-templates/types";
+import { parseBillAmount } from "@/features/bills/amounts";
+import type {
+  Bill,
+  BillLayout,
+  BillLine,
+  BillPdfDraft,
+  BillPdfLine,
+  BillPdfMeter,
+} from "@/features/bills/types";
+import type { RentalUnit } from "@/features/units/types";
+import { UTILITY_KINDS } from "@/features/utilities/types";
+import { api, apiBlob } from "@/lib/api";
+import { formatDate, formatMoney, formatMonth, thisMonth } from "@/lib/format";
+import { useAll, useRemove } from "@/lib/queries";
 import { cn } from "@/lib/utils";
 
 type Values = Record<string, string>;
@@ -1023,7 +1025,7 @@ function MeterLinks({
             className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] items-center gap-2"
           >
             <span className="min-w-0 truncate">
-              {METER_KINDS[meter.kind]}{" "}
+              {UTILITY_KINDS[meter.kind]}{" "}
               <span className="font-medium tabular-nums">{meter.number}</span>
               <span className="text-muted-foreground">
                 {meter.prepaid ? " · prepaid" : ""}

@@ -1,7 +1,8 @@
 import { useMutation } from "@tanstack/react-query";
 import { toast } from "sonner";
 
-import { api, type RealmRef } from "@/lib/api";
+import { api } from "@/lib/api";
+import type { RealmRef } from "./types";
 import { queryClient } from "@/lib/query-client";
 import { useFilters } from "@/stores/filters";
 import { useRealm } from "@/stores/realm";

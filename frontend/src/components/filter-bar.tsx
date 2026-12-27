@@ -13,10 +13,10 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import type { RentalUnit } from "@/features/units/types";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { formatDate } from "@/lib/format";
 import { useAll } from "@/lib/queries";
-import type { RentalUnit } from "@/lib/types";
 import { type Preset, PRESETS, rangeFor, useFilters } from "@/stores/filters";
 
 /**

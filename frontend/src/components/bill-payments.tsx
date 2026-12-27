@@ -20,9 +20,10 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
+import type { Bill, BillSummary, OfferedPayment } from "@/features/bills/types";
+import type { Transaction } from "@/features/transactions/types";
 import { api } from "@/lib/api";
 import { formatDate, formatMoney, formatMonth, today } from "@/lib/format";
-import type { Bill, BillSummary, OfferedPayment, Transaction } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 const cents = (value: number | string) => Math.round(Number(value) * 100);

@@ -1,12 +1,12 @@
 import { Link, useMatchRoute } from "@tanstack/react-router";
 import { Building } from "lucide-react";
-import { Fragment, useEffect, type ReactNode } from "react";
+import { Fragment, type ReactNode, useEffect } from "react";
 
 import { EmptyState, TableSkeleton } from "@/components/page";
 import { Button } from "@/components/ui/button";
-import { useMe } from "@/lib/api";
 import { useRealm } from "@/stores/realm";
 
+import { useMe } from "./me";
 import { enterRealm } from "./use-realms";
 
 /**

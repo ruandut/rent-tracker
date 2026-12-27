@@ -1,43 +1,21 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
-import { toast } from "sonner";
-
 import { CrudDialog } from "@/components/crud-dialog";
-import { CheckField, Field, NativeSelect, SelectField, TextField } from "@/components/form";
-import { Button } from "@/components/ui/button";
-import { api } from "@/lib/api";
-import { formatDate, formatMonth, today } from "@/lib/format";
-import { useRemove, useSave } from "@/lib/queries";
-import type { DeliverySettings, Invoice, RentalUnit, RentSchedule } from "@/lib/types";
+import { CheckField, SelectField, TextField } from "@/components/form";
+import { useCanEmail } from "@/features/summaries/api";
+import type { RentalUnit } from "@/features/units/types";
+import { formatDate, monthStart, thisMonth } from "@/lib/format";
+import { useForm } from "@/lib/use-form";
 
-/** "25th", for the day-of-month picker. */
-function ordinal(day: number) {
-  const tens = day % 100;
-  const suffix =
-    tens >= 11 && tens <= 13 ? "th" : ({ 1: "st", 2: "nd", 3: "rd" }[day % 10] ?? "th");
-  return `${day}${suffix}`;
-}
+import { useRemoveRentSchedule, useSaveRentSchedule } from "./api";
+import { ordinal } from "./issue-day";
+import { PastMonth } from "./past-month";
+import type { RentForm, RentSchedule } from "./types";
 
-export const issueDayLabel = (day: number) => (day === 0 ? "last day" : ordinal(day));
-
-type Form = {
-  amount: string;
-  description: string;
-  issue_day: string;
-  due_days: string;
-  starts_on: string;
-  ends_on: string;
-  combine_municipal: boolean;
-  email_automatically: boolean;
-  is_enabled: boolean;
-};
-
-const toForm = (row?: RentSchedule): Form => ({
+const toForm = (row?: RentSchedule): RentForm => ({
   amount: row ? String(row.amount) : "",
   description: row?.description ?? "Rent",
   issue_day: String(row?.issue_day ?? 1),
   due_days: String(row?.due_days ?? 7),
-  starts_on: row?.starts_on ?? `${today().slice(0, 7)}-01`,
+  starts_on: row?.starts_on ?? monthStart(thisMonth()),
   ends_on: row?.ends_on ?? "",
   combine_municipal: row?.combine_municipal ?? false,
   email_automatically: row?.email_automatically ?? false,
@@ -54,25 +32,18 @@ export function RentDialog({
   schedule?: RentSchedule;
   onClose: () => void;
 }) {
-  const [form, setForm] = useState<Form>(() => toForm(schedule));
-  const set = <K extends keyof Form>(key: K, value: Form[K]) =>
-    setForm((f) => ({ ...f, [key]: value }));
-  const save = useSave<Record<string, unknown> & { id?: number }>("rent-schedules", "Rent");
-  const remove = useRemove("rent-schedules", "Rent");
-  const mail = useQuery({
-    queryKey: ["notifications/settings"],
-    queryFn: () => api<DeliverySettings>("/api/notifications/settings/"),
-  });
-  const mailReady = !!(mail.data?.smtp_host && mail.data?.from_email);
+  const { form, set } = useForm(() => toForm(schedule));
+  const save = useSaveRentSchedule();
+  const remove = useRemoveRentSchedule();
+  const canEmail = useCanEmail();
   const emailHint = !unit.tenant_email
     ? "Add the tenant's email to the unit first."
-    : !mailReady
+    : !canEmail
       ? "Set up email under Summaries first."
       : `Sent to ${unit.tenant_email}, with a copy to you.`;
 
   return (
     <CrudDialog
-      open
       onOpenChange={(open) => !open && onClose()}
       title={`${unit.name}'s rent`}
       description={
@@ -169,19 +140,13 @@ export function RentDialog({
         <option value="separate">Their own invoice, when the bill is saved</option>
         <option value="combine">Added to the next rent invoice</option>
       </SelectField>
-      <label className="flex items-start gap-2 text-sm">
-        <input
-          type="checkbox"
-          className="mt-0.5 size-4 accent-primary"
-          checked={form.email_automatically}
-          disabled={!form.email_automatically && (!unit.tenant_email || !mailReady)}
-          onChange={(e) => set("email_automatically", e.target.checked)}
-        />
-        <span className="grid">
-          Email each invoice to the tenant automatically
-          <span className="text-xs text-muted-foreground">{emailHint}</span>
-        </span>
-      </label>
+      <CheckField
+        label="Email each invoice to the tenant automatically"
+        hint={emailHint}
+        checked={form.email_automatically}
+        disabled={!form.email_automatically && (!unit.tenant_email || !canEmail)}
+        onChange={(value) => set("email_automatically", value)}
+      />
       <CheckField
         label="Make invoices (untick to pause)"
         checked={form.is_enabled}
@@ -189,56 +154,5 @@ export function RentDialog({
       />
       {schedule && schedule.past_months.length > 0 && <PastMonth schedule={schedule} />}
     </CrudDialog>
-  );
-}
-
-/** Makes the rent invoice for an earlier month the worker never invoiced, on its own. */
-function PastMonth({ schedule }: { schedule: RentSchedule }) {
-  const queryClient = useQueryClient();
-  const [picked, setPicked] = useState("");
-  const month = schedule.past_months.includes(picked) ? picked : schedule.past_months[0];
-  const make = useMutation({
-    mutationFn: () =>
-      api<Invoice>(`/api/rent-schedules/${schedule.id}/invoice-month/`, {
-        method: "POST",
-        body: JSON.stringify({ period: month }),
-      }),
-    onSuccess: (invoice) => {
-      toast.success(`Invoice ${invoice.number} made for ${formatMonth(invoice.period)}`);
-      void queryClient.invalidateQueries();
-    },
-    onError: (error) => toast.error(error.message),
-  });
-  return (
-    <div className="grid gap-2 border-t pt-4">
-      <Field label="Invoice a past month" htmlFor="r-past">
-        <div className="flex gap-2">
-          <NativeSelect
-            id="r-past"
-            className="min-w-0 flex-1"
-            value={month}
-            onChange={(e) => setPicked(e.target.value)}
-          >
-            {schedule.past_months.map((period) => (
-              <option key={period} value={period}>
-                {formatMonth(period)}
-              </option>
-            ))}
-          </NativeSelect>
-          <Button
-            type="button"
-            variant="outline"
-            disabled={make.isPending}
-            onClick={() => make.mutate()}
-          >
-            {make.isPending ? "Making…" : "Make invoice"}
-          </Button>
-        </div>
-      </Field>
-      <p className="text-xs text-muted-foreground">
-        Earlier months with no rent invoice yet. It's dated on that month's invoice day, with the
-        rent alone, and isn't emailed. Mark it paid on the Invoices page.
-      </p>
-    </div>
   );
 }

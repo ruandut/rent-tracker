@@ -13,17 +13,15 @@ import {
   TextField,
 } from "@/components/form";
 import { colorClass } from "@/components/tag-pill";
+import type { Beneficiary } from "@/features/beneficiaries/types";
+import type { PaymentMethod } from "@/features/payment-methods/types";
+import type { Tag } from "@/features/tags/types";
+import type { RentalUnit } from "@/features/units/types";
 import { today } from "@/lib/format";
 import { useAll, useRemove, useSave } from "@/lib/queries";
-import type {
-  Beneficiary,
-  PaymentMethod,
-  RentalUnit,
-  Tag,
-  Transaction,
-  TransactionKind,
-} from "@/lib/types";
 import { cn } from "@/lib/utils";
+
+import type { Transaction, TransactionKind } from "./types";
 
 export type TransactionForm = {
   kind: TransactionKind;

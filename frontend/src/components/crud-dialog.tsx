@@ -1,10 +1,11 @@
 import { Trash2 } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { type ReactNode, useState } from "react";
 
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { FormDialog } from "@/components/form-dialog";
 import { Button } from "@/components/ui/button";
 import type { Saving } from "@/lib/queries";
+import { useForm } from "@/lib/use-form";
 
 /** The add/edit dialog: a form, Save, and (when there's something to delete) Delete. */
 export function CrudDialog({
@@ -78,13 +79,13 @@ export function CrudDialog({
 export function useCrudDialog<Row extends { id: number }, Form>(toForm: (row?: Row) => Form) {
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState<Row | null>(null);
-  const [form, setForm] = useState<Form>(() => toForm());
+  const { form, set, setForm } = useForm(() => toForm());
   return {
     open,
     setOpen,
     editing,
     form,
-    set: <K extends keyof Form>(key: K, value: Form[K]) => setForm((f) => ({ ...f, [key]: value })),
+    set,
     openNew: (overrides: Partial<Form> = {}) => {
       setEditing(null);
       setForm({ ...toForm(), ...overrides });

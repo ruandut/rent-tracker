@@ -41,5 +41,8 @@ export function addDays(iso: string, days: number): string {
   return toIso(new Date(date.getFullYear(), date.getMonth(), date.getDate() + days));
 }
 
+/** A month input's "2026-03" as the API takes months: its first day. */
+export const monthStart = (month: string) => `${month}-01`;
+
 export const today = () => toIso(new Date());
 export const thisMonth = () => today().slice(0, 7);

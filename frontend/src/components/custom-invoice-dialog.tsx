@@ -14,10 +14,12 @@ import {
 } from "@/components/form";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import type { InvoiceTemplate } from "@/features/invoice-templates/types";
+import type { Invoice } from "@/features/invoices/types";
+import type { RentalUnit } from "@/features/units/types";
 import { api } from "@/lib/api";
 import { formatMoney, parseLocal, thisMonth, today, toIso } from "@/lib/format";
 import { useAll, useRemove } from "@/lib/queries";
-import type { Invoice, InvoiceTemplate, RentalUnit } from "@/lib/types";
 
 type Line = { description: string; quantity: string; unit_price: string; vat_rate: string };
 

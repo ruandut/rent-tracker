@@ -1,8 +1,5 @@
-import { useQuery } from "@tanstack/react-query";
-
 import { noteMaintenance } from "@/lib/maintenance";
 import { queryClient } from "@/lib/query-client";
-import type { RealmRole } from "@/lib/types";
 import { refreshAccessToken, useAuth } from "@/stores/auth";
 import { useRealm } from "@/stores/realm";
 
@@ -110,21 +107,4 @@ export async function publicApi<T>(path: string, body?: object): Promise<T> {
 }
 
 export * from "@/lib/queries";
-export type RealmRef = { id: number; name: string; role: RealmRole };
-
-export type Me = {
-  id: number;
-  username: string;
-  email: string;
-  /** The realm this tab's requests work in; null when the user has none (or lost access). */
-  realm: RealmRef | null;
-  realms: RealmRef[];
-  /** The release running, and the commit its image was built from (null when run locally). */
-  app: { version: string; commit: string | null };
-};
-
-/** Keyed by the tab's realm, as the answer depends on the X-Realm header sent with it. */
-export function useMe() {
-  const realmId = useRealm((s) => s.realmId);
-  return useQuery({ queryKey: ["me", realmId], queryFn: () => api<Me>("/api/auth/me/") });
-}
+export * from "@/features/realms/me";
