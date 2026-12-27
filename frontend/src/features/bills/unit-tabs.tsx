@@ -9,7 +9,7 @@ import { useAllUnits } from "@/features/units/api";
 import { formatCount } from "@/lib/format";
 import { formatCents } from "@/lib/money";
 
-import { lineCents, OWNER } from "./bill-form";
+import { linesCents, OWNER } from "./bill-form";
 import type { BillFormState } from "./use-bill-form";
 
 /** The bill's tabs, and who the open one is charged to. */
@@ -36,7 +36,7 @@ export function UnitTabs({ state }: { state: BillFormState }) {
               <TabsTrigger key={unit.key} value={String(unit.key)}>
                 {nameOf(unit)}
                 <span className="text-muted-foreground tabular-nums">
-                  {formatCents(lineCents(unit.lines))}
+                  {formatCents(linesCents(unit.lines))}
                 </span>
               </TabsTrigger>
             ))}
@@ -104,8 +104,8 @@ export function UnitTabs({ state }: { state: BillFormState }) {
         action="Remove"
         onConfirm={removeUnit}
       >
-        Its {formatCount(active.lines.length, "line")} go too. Nothing changes until you save the
-        bill.
+        Its {formatCount(active.lines.length, "line")} {active.lines.length === 1 ? "goes" : "go"}{" "}
+        too. Nothing changes until you save the bill.
       </ConfirmDialog>
     </section>
   );

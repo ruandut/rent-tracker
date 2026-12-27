@@ -28,7 +28,8 @@ export function useLatestBill(template: number) {
   return {
     data: latest.data,
     isPending: bills.isPending || latest.isLoading,
-    error: bills.error ?? latest.error,
+    // Only what stopped it loading: a later refetch failing mustn't close a form being filled in.
+    error: bills.data ? (latest.data ? null : latest.error) : bills.error,
   };
 }
 

@@ -14,7 +14,9 @@ export const formatCents = (cents: number) => formatMoney(cents / 100);
 
 /** A typed decimal as a whole number of its last place: ("1.255", 3) → 1255n. */
 function scaled(value: string, places: number): bigint {
-  const parts = /^(-?)(\d*)\.?(\d*)$/.exec(value.trim());
+  // A number box also takes "1e2", which the server reads as 100.
+  const plain = /e/i.test(value) ? String(Number(value)) : value.trim();
+  const parts = /^(-?)(\d*)\.?(\d*)$/.exec(plain);
   if (!parts) return 0n;
   const [, sign, whole, fraction] = parts;
   const digits = BigInt(whole + fraction.padEnd(places, "0").slice(0, places) || "0");

@@ -63,6 +63,8 @@ export function useBillPdf({
     reading: read.isPending,
     report,
     linkMeters,
+    /** The file is saved with the bill now. What reading it found stays on screen. */
+    saved: () => setFile(null),
     dismiss: () => setReport(null),
   };
 }

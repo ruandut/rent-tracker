@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import type { BillChargeType, TemplateSection } from "@/features/bill-templates/types";
 import { formatCents } from "@/lib/money";
 
-import { lineCents, type LineForm } from "./bill-form";
+import { linesCents, type LineForm } from "./bill-form";
 import { LineRow } from "./line-row";
 
 const DEFAULT_ITEM = { label: "Add line", charge_type: "other" as BillChargeType };
@@ -30,7 +30,7 @@ export function BillSection({
           {section.label}{" "}
           {lines.length > 0 && (
             <span className="ml-1 font-normal text-muted-foreground tabular-nums">
-              {formatCents(lineCents(lines))}
+              {formatCents(linesCents(lines))}
             </span>
           )}
         </h3>

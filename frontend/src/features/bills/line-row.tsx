@@ -11,7 +11,7 @@ import {
 import { formatDate } from "@/lib/format";
 import { formatCents } from "@/lib/money";
 
-import { fieldApplies, lineCents, type LineForm, usageRead } from "./bill-form";
+import { fieldApplies, linesCents, type LineForm, usageRead } from "./bill-form";
 import { AmountInput, FieldInput } from "./field-input";
 
 /** One line of the bill: what it's for, what it cost, and its section's own fields. */
@@ -79,7 +79,7 @@ export function LineRow({
           className="col-start-1 row-start-2 text-sm text-muted-foreground tabular-nums sm:col-start-auto sm:row-start-auto sm:text-right"
           title="Line total"
         >
-          {formatCents(lineCents([line]))}
+          {formatCents(linesCents([line]))}
         </span>
         <Button
           type="button"

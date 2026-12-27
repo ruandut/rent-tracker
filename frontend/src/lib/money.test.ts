@@ -13,6 +13,7 @@ test.each([
   ["1", "-0.10", "15", -12],
   ["1.005", "-1.00", "0", -101],
   ["1000", "99999.99", "15", 11499998850],
+  ["1", "1e2", "0", 10000],
 ])("%s × %s with %s%% VAT is %i cents", (quantity, price, vat, cents) => {
   expect(lineCents(quantity, price, vat)).toBe(cents);
 });

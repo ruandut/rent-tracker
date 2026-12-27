@@ -38,6 +38,10 @@ export function BillsPage() {
   const owing = rows?.filter(SHOW.unsettled.keep) ?? [];
   const visible = rows?.filter(SHOW[show].keep);
 
+  // Bills on different templates can have different services. From every bill in the period, so
+  // the columns hold still while what's shown is narrowed.
+  const services = [...new Set(rows?.flatMap((row) => Object.keys(row.services)))];
+
   return (
     <Page
       filters={<FilterBar />}
@@ -102,7 +106,7 @@ export function BillsPage() {
           </EmptyState>
         }
       >
-        {(rows) => <BillsTable rows={rows} />}
+        {(visible) => <BillsTable rows={visible} services={services} />}
       </ListState>
     </Page>
   );

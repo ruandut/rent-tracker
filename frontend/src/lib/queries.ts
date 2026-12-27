@@ -1,3 +1,6 @@
+// What every feature's `api.ts` is built from. Components don't use these: they call the hooks
+// their feature names, such as `useUnits()`.
+
 import {
   keepPreviousData,
   type QueryKey,
@@ -10,10 +13,6 @@ import { toast } from "sonner";
 import { api, send } from "@/lib/api";
 import { useFilterParams } from "@/stores/filters";
 
-/**
- * What every feature's `api.ts` is built from. Components don't use these: they call the hooks
- * their feature names, such as `useUnits()`.
- */
 const withParams = (path: string, params: Record<string, string>) => {
   const qs = new URLSearchParams(params).toString();
   return qs ? `${path}?${qs}` : path;

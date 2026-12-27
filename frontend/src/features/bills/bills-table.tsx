@@ -12,10 +12,8 @@ const usageText = (services: Record<string, BillService>) =>
     .map((service) => `${formatNumber(service.usage ?? 0)} ${service.usage_unit}`.trim())
     .join(", ") || "—";
 
-export function BillsTable({ rows }: { rows: BillSummary[] }) {
+export function BillsTable({ rows, services }: { rows: BillSummary[]; services: string[] }) {
   const openBill = useOpenBill();
-  // Bills on different templates can have different services, so the columns follow the rows.
-  const services = [...new Set(rows.flatMap((row) => Object.keys(row.services)))];
   return (
     <ListTable>
       <TableHeader>

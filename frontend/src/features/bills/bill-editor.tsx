@@ -66,7 +66,7 @@ export function BillEditor({
       { body: toPayload(form, layout, bill ? undefined : templateId), file: pdf.file },
       {
         onSuccess: (saved) => {
-          pdf.choose(null);
+          pdf.saved();
           if (!bill)
             void navigate({
               to: "/bills/$billId",

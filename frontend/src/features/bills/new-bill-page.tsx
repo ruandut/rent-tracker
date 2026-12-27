@@ -37,7 +37,7 @@ export function NewBillPage({ chosen }: { chosen?: number }) {
 /** Starts from the template's latest bill: same units, items and meters, amounts left blank. */
 function NextBill({ template }: { template: BillTemplate }) {
   const latest = useLatestBill(template.id);
-  if (latest.isPending) return <RecordState query={latest} missing="No bills" />;
+  if (latest.isPending || latest.error) return <RecordState query={latest} missing="No bills" />;
 
   const layout = { name: template.name, ...template.definition };
   return (

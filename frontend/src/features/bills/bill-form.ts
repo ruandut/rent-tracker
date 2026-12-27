@@ -235,7 +235,7 @@ export const toPayload = (form: BillForm, layout: BillLayout, templateId?: numbe
 
 const monthLines = (lines: LineForm[]) => lines.filter((line) => line.charge_type !== "journal");
 
-export const lineCents = (lines: LineForm[]) =>
+export const linesCents = (lines: LineForm[]) =>
   lines.reduce((sum, line) => sum + billCents(line.amount_excl) + billCents(line.values.vat), 0);
 
 export const fieldApplies = (field: TemplateField, line: LineForm) =>
@@ -301,8 +301,8 @@ export function findGap(form: BillForm, layout: BillLayout, nameOf: (unit: UnitF
  * charges compare with its total for the month; with journals, with the amount due. */
 export function billTotals(form: BillForm) {
   const lines = form.units.flatMap((unit) => unit.lines);
-  const month = lineCents(monthLines(lines));
-  const all = lineCents(lines);
+  const month = linesCents(monthLines(lines));
+  const all = linesCents(lines);
   const off = (total: number, printed: string | undefined) =>
     parseBillAmount(printed ?? "") === "" ? null : total - billCents(printed);
   return {
