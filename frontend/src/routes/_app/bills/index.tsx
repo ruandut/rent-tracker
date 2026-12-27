@@ -1,8 +1,10 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { FileUp, Plus } from "lucide-react";
-import { useRef } from "react";
+import { useRef, useState } from "react";
 
 import { handOffPdf } from "@/components/bill-editor";
+import { BillStatus } from "@/components/bill-payments";
+import { NativeSelect } from "@/components/form";
 import { EmptyState, Page, Stat, TableSkeleton } from "@/components/page";
 import { Button } from "@/components/ui/button";
 import {
@@ -28,7 +30,15 @@ const usageText = (services: Record<string, BillService>) =>
     .map((service) => `${formatNumber(service.usage ?? 0)} ${service.usage_unit}`.trim())
     .join(", ") || "—";
 
+/** Which bills the table shows. The stats always cover the whole date range. */
+const SHOW: Record<string, { label: string; keep: (row: BillSummary) => boolean }> = {
+  all: { label: "All bills", keep: () => true },
+  unsettled: { label: "Unsettled", keep: (row) => row.status !== "settled" },
+  settled: { label: "Settled", keep: (row) => row.status === "settled" },
+};
+
 function BillsPage() {
+  const [show, setShow] = useState("all");
   const { data: rows, isPending } = useList<BillSummary>("bills");
   const navigate = useNavigate();
   const pdfInput = useRef<HTMLInputElement>(null);
@@ -43,6 +53,8 @@ function BillsPage() {
           .reduce((used, service) => used + (service.usage ?? 0), 0),
       0,
     ) ?? 0;
+  const owing = rows?.filter(SHOW.unsettled.keep) ?? [];
+  const visible = rows?.filter(SHOW[show].keep);
   // Bills on different templates can have different services, so the columns follow the rows.
   const shown = [...new Set(rows?.flatMap((row) => Object.keys(row.services)))];
 
@@ -77,12 +89,18 @@ function BillsPage() {
         </>
       }
     >
-      <div className="grid gap-4 sm:grid-cols-3">
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Stat
           label="Total billed"
           value={formatMoney(total)}
           tone="out"
           hint={`${rows?.length ?? 0} ${rows?.length === 1 ? "bill" : "bills"}, including VAT`}
+        />
+        <Stat
+          label="Still owed"
+          value={formatMoney(owing.reduce((sum, row) => sum + row.amount_owed, 0))}
+          tone={owing.length ? "out" : undefined}
+          hint={`${owing.length} unsettled ${owing.length === 1 ? "bill" : "bills"}`}
         />
         <Stat
           label="Average per bill"
@@ -91,26 +109,40 @@ function BillsPage() {
         <Stat label="Water used" value={`${formatNumber(water)} kL`} />
       </div>
 
+      <NativeSelect
+        aria-label="Show"
+        className="w-auto justify-self-start"
+        value={show}
+        onChange={(e) => setShow(e.target.value)}
+      >
+        {Object.entries(SHOW).map(([value, { label }]) => (
+          <option key={value} value={value}>
+            {label}
+          </option>
+        ))}
+      </NativeSelect>
+
       {isPending && !rows ? (
         <TableSkeleton />
-      ) : rows?.length ? (
+      ) : visible?.length ? (
         <div className="rounded-xl border">
           <Table>
             <TableHeader>
               <TableRow>
                 <TableHead>Month</TableHead>
-                <TableHead>Units</TableHead>
+                <TableHead>Status</TableHead>
+                <TableHead className="hidden sm:table-cell">Units</TableHead>
                 {shown.map((category) => (
                   <TableHead key={category} className="hidden text-right lg:table-cell">
                     {category}
                   </TableHead>
                 ))}
-                <TableHead className="text-right">Usage</TableHead>
+                <TableHead className="hidden text-right sm:table-cell">Usage</TableHead>
                 <TableHead className="text-right">Total</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
-              {rows.map((row) => (
+              {visible.map((row) => (
                 <TableRow
                   key={row.id}
                   className="cursor-pointer"
@@ -119,7 +151,10 @@ function BillsPage() {
                   }
                 >
                   <TableCell>{formatMonth(row.period)}</TableCell>
-                  <TableCell className="max-w-24 truncate sm:max-w-40">
+                  <TableCell>
+                    <BillStatus bill={row} />
+                  </TableCell>
+                  <TableCell className="hidden max-w-40 truncate sm:table-cell">
                     {row.units.map((unit) => unit.rental_unit_name).join(", ")}
                   </TableCell>
                   {shown.map((category) => (
@@ -130,7 +165,7 @@ function BillsPage() {
                       {row.services[category] ? formatMoney(row.services[category].total) : "—"}
                     </TableCell>
                   ))}
-                  <TableCell className="text-right tabular-nums">
+                  <TableCell className="hidden text-right tabular-nums sm:table-cell">
                     {usageText(row.services)}
                   </TableCell>
                   <TableCell className="text-right font-medium tabular-nums">
@@ -142,7 +177,9 @@ function BillsPage() {
           </Table>
         </div>
       ) : (
-        <EmptyState title="No bills in this period">
+        <EmptyState
+          title={rows?.length ? "None of this period's bills match" : "No bills in this period"}
+        >
           Upload a bill's PDF to have its numbers read in, or use Log bill to enter one by hand.
         </EmptyState>
       )}

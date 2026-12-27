@@ -1,5 +1,6 @@
 import { Check } from "lucide-react";
 
+import { PaymentBills } from "@/components/bill-payments";
 import { CrudDialog, type useCrudDialog } from "@/components/crud-dialog";
 import { Field, idOrNull, NativeSelect } from "@/components/form";
 import { colorClass } from "@/components/tag-pill";
@@ -313,6 +314,10 @@ export function TransactionDialog({
             </div>
           </Field>
         </>
+      )}
+
+      {editing?.kind === "expense" && form.kind === "expense" && (
+        <PaymentBills key={editing.id} transaction={editing} />
       )}
 
       <Field label="Reference" htmlFor="tx-reference">

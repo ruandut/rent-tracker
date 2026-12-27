@@ -14,7 +14,7 @@ from decimal import Decimal
 
 from django.db import models
 
-from apps.ledger.models import RentalUnit
+from apps.ledger.models import RentalUnit, Transaction
 from apps.realms.models import TenantModel
 
 ZERO = Decimal("0.00")
@@ -106,6 +106,8 @@ class Bill(TenantModel):
     raw_text = models.TextField("raw bill content", blank=True)
     notes = models.TextField(blank=True)
     extra = models.JSONField(default=dict, blank=True)
+    # Set only when it's marked settled by hand; otherwise its payments decide.
+    settled_on = models.DateField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -123,6 +125,34 @@ class Bill(TenantModel):
     def save(self, *args, **kwargs):
         self.period = self.period.replace(day=1)
         super().save(*args, **kwargs)
+
+    # What the municipality is owed. These read `units__lines` and `payments` with .all(), so
+    # prefetching both keeps a list of bills to a few queries.
+
+    @property
+    def amount_to_pay(self) -> Decimal:
+        """The amount due as printed, else everything on the bill, journals included."""
+        if self.amount_due is not None:
+            return self.amount_due
+        return sum((line.total for share in self.units.all() for line in share.lines.all()), ZERO)
+
+    @property
+    def amount_paid(self) -> Decimal:
+        return sum((payment.amount for payment in self.payments.all()), ZERO)
+
+    @property
+    def is_settled(self) -> bool:
+        return self.settled_on is not None or self.amount_paid >= self.amount_to_pay
+
+    @property
+    def amount_owed(self) -> Decimal:
+        return ZERO if self.is_settled else self.amount_to_pay - self.amount_paid
+
+    @property
+    def status(self) -> str:
+        if self.is_settled:
+            return "settled"
+        return "part_paid" if self.amount_paid else "unsettled"
 
 
 class BillUnit(models.Model):
@@ -199,6 +229,32 @@ class BillLine(models.Model):
     @property
     def total(self) -> Decimal:
         return self.amount_excl + self.vat
+
+
+class BillPayment(TenantModel):
+    """How much of an outgoing ledger payment went to a bill. See payments.py for the rules."""
+
+    bill = models.ForeignKey(Bill, on_delete=models.CASCADE, related_name="payments")
+    # Deleting the payment from the ledger means the bill owes that amount again.
+    transaction = models.ForeignKey(
+        Transaction, on_delete=models.CASCADE, related_name="bill_payments"
+    )
+    amount = models.DecimalField(max_digits=12, decimal_places=2)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["transaction__date", "id"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["bill", "transaction"], name="one_link_per_bill_transaction"
+            ),
+            models.CheckConstraint(
+                condition=models.Q(amount__gt=0), name="bill_payment_amount_positive"
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.amount} towards {self.bill}"
 
 
 class Meter(TenantModel):
