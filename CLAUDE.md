@@ -99,6 +99,20 @@ both rulesets, in every repository that follows this flow: nothing in the repo e
   both need `HATCHET_CLIENT_SERVER_URL`, since the token names Hatchet's API as `localhost:8888`.
 - A real address only belongs in generated output. The repo must stay deployable by anyone.
 
+## Architecture skills
+
+Load the matching skill before writing, reviewing or refactoring code, and work through its
+"Finished when" list before calling the work done:
+
+- `django-architecture` for anything in `backend/`.
+- `react-architecture` for anything in `frontend/`.
+
+How they apply here:
+
+- Where a skill and this file differ, this file wins.
+- Apply a skill to the code being touched. Don't restructure the rest unless Ruan asks.
+- Where `react-architecture` says `lib/network/`, this project has `lib/api.ts`.
+
 ## Backend
 
 - The captcha, rate limits, security headers, Postgres cache and Hatchet worker come from the
