@@ -138,3 +138,47 @@ class TransactionSerializer(RealmScopedSerializer):
             raise serializers.ValidationError({"transfer_to": "Choose a different account."})
         # A transfer is between your own accounts, so it has no unit, payee or spending tag.
         return {**attrs, "rental_unit": None, "beneficiary": None, "tags": []}
+
+
+class _TotalsSerializer(serializers.Serializer):
+    income = serializers.FloatField()
+    expense = serializers.FloatField()
+    net = serializers.FloatField()
+
+
+class _ThisMonthSerializer(_TotalsSerializer):
+    start = serializers.DateField()
+
+
+class _AccountSerializer(serializers.Serializer):
+    id = serializers.IntegerField()
+    name = serializers.CharField()
+    kind = serializers.CharField()
+    balance = serializers.FloatField()
+
+
+class _MonthSerializer(serializers.Serializer):
+    month = serializers.DateField(format="%Y-%m")
+    income = serializers.FloatField()
+    expense = serializers.FloatField()
+
+
+class _TagSpendingSerializer(serializers.Serializer):
+    id = serializers.IntegerField(source="tags__id")
+    name = serializers.CharField(source="tags__name")
+    color = serializers.CharField(source="tags__color")
+    total = serializers.FloatField()
+
+
+class DashboardSerializer(serializers.Serializer):
+    """dashboard.dashboard_figures, as the app reads it."""
+
+    balance = serializers.FloatField()
+    available = serializers.FloatField()
+    savings = serializers.FloatField()
+    accounts = _AccountSerializer(many=True)
+    month = _ThisMonthSerializer()
+    range = _TotalsSerializer()
+    monthly = _MonthSerializer(many=True)
+    by_tag = _TagSpendingSerializer(many=True)
+    recent = TransactionSerializer(many=True)

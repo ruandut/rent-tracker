@@ -203,7 +203,7 @@ checked: overdue rows (no overdue invoice in the dev data).
 - **Tests:** `apps/invoices/test_invoices.py`; realm isolation (other realms' invoices hidden and
   not found, paying with another realm's transaction) in `apps/realms/test_isolation.py`.
 - **Code:** `apps/invoices` (`models/`, `querysets.py`, `services.py`, `views.py`),
-  `src/routes/_app/invoices/`, the Invoices section of `src/routes/_app/bills/$billId.tsx`.
+  `src/features/invoices/`, `src/features/bills/bill-invoices.tsx` for a bill's own.
 
 ### Rules in their own layers (2026-12-27)
 The invoice rules of 0013, 0014, 0016 and 0017 moved to where CLAUDE.md now says rules go ("Where

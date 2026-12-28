@@ -1,11 +1,32 @@
+from functools import partial
+
 from django.contrib import admin, messages
 from django.db import transaction
 from django.shortcuts import redirect
 
 from apps.core.errors import UserFacingError
 
-from .models import Profile, Realm, RealmInvitation, RealmMembership
+from .models import Profile, Realm, RealmInvitation, RealmMembership, TenantModel
 from .querysets import TenantQuerySet
+
+
+def everyones(model):
+    """A model's rows in every realm, which is what whoever runs the app sees here."""
+    rows = model._default_manager.all()
+    return rows.across_realms() if isinstance(rows, TenantQuerySet) else rows
+
+
+def _links_to_realm_rows(field) -> bool:
+    return bool(field.remote_field) and issubclass(field.remote_field.model, TenantModel)
+
+
+@partial(admin.FieldListFilter.register, _links_to_realm_rows, take_priority=True)
+class RealmRowFilter(admin.RelatedFieldListFilter):
+    """A list's filter by a row that belongs to a realm."""
+
+    def field_choices(self, field, request, model_admin):
+        rows = everyones(field.remote_field.model)
+        return [(row.pk, str(row)) for row in rows]
 
 
 class TenantAdmin(admin.ModelAdmin):
@@ -14,8 +35,15 @@ class TenantAdmin(admin.ModelAdmin):
     error."""
 
     def get_queryset(self, request):
-        queryset = super().get_queryset(request)
-        return queryset.across_realms() if isinstance(queryset, TenantQuerySet) else queryset
+        return everyones(self.model)
+
+    def formfield_for_foreignkey(self, db_field, request, **kwargs):
+        kwargs.setdefault("queryset", everyones(db_field.remote_field.model))
+        return super().formfield_for_foreignkey(db_field, request, **kwargs)
+
+    def formfield_for_manytomany(self, db_field, request, **kwargs):
+        kwargs.setdefault("queryset", everyones(db_field.remote_field.model))
+        return super().formfield_for_manytomany(db_field, request, **kwargs)
 
     def delete_queryset(self, request, queryset):
         for row in queryset:
@@ -39,6 +67,16 @@ class TenantAdmin(admin.ModelAdmin):
         except UserFacingError as exc:
             self.message_user(request, exc.message, messages.ERROR)
             return redirect(f"admin:{self.opts.app_label}_{self.opts.model_name}_changelist")
+
+
+class ViewOnlyAdmin(TenantAdmin):
+    """For rows only the app makes and changes, because other rows have to follow them."""
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
 
 
 class MembershipInline(admin.TabularInline):

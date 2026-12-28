@@ -10,15 +10,28 @@ template can relabel, reorder or drop them. Custom fields are stored in `extra`.
 template into `layout` when logged, so editing a template never changes bills already recorded.
 """
 
+from datetime import date, timedelta
 from decimal import Decimal
 
 from django.db import models
+from django.db.models import F, OuterRef, Q
 
+from apps.core.dates import month_start
+from apps.core.money import ZERO
 from apps.ledger.models import RentalUnit, Transaction
-from apps.realms.models import TenantModel
+from apps.realms.models import RealmTemplate, TenantModel
 
-ZERO = Decimal("0.00")
+from .querysets import (
+    BillPaymentQuerySet,
+    BillQuerySet,
+    BillTemplateQuerySet,
+    MeterQuerySet,
+    sum_of,
+)
 
+# How far either side of the due date a payment is offered without searching for it.
+NEARBY = timedelta(days=60)
+MAX_OFFERED = 50
 
 # Field key -> type, for the fields with a column of their own.
 BILL_FIELDS = {
@@ -55,14 +68,15 @@ class Destination(models.TextChoices):
     NONE = "none", "Nowhere, bill only"
 
 
-class BillTemplate(TenantModel):
+class BillTemplate(RealmTemplate):
     """A municipality's bill layout. `definition` is checked by TemplateDefinitionSerializer."""
 
     name = models.CharField(max_length=100)
-    is_default = models.BooleanField(default=False)
     definition = models.JSONField()
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
+
+    objects = BillTemplateQuerySet.as_manager()
 
     class Meta:
         ordering = ["-is_default", "name"]
@@ -79,6 +93,10 @@ class BillTemplate(TenantModel):
 
     def __str__(self):
         return self.name
+
+    def layout(self) -> dict:
+        """A new bill's own copy of it, which later changes to the template leave alone."""
+        return {"name": self.name, **self.definition}
 
 
 class Bill(TenantModel):
@@ -111,6 +129,8 @@ class Bill(TenantModel):
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
+    objects = BillQuerySet.as_manager()
+
     class Meta:
         ordering = ["-period", "-id"]
         constraints = [
@@ -123,7 +143,7 @@ class Bill(TenantModel):
         return f"Bill {self.account_number} {self.period:%Y-%m}"
 
     def save(self, *args, **kwargs):
-        self.period = self.period.replace(day=1)
+        self.period = month_start(self.period)
         super().save(*args, **kwargs)
 
     # What the municipality is owed. These read `units__lines` and `payments` with .all(), so
@@ -153,6 +173,56 @@ class Bill(TenantModel):
         if self.is_settled:
             return "settled"
         return "part_paid" if self.amount_paid else "unsettled"
+
+    def settle(self, settled_on: date) -> None:
+        """Marks it settled by hand: paid outside the ledger, or carried onto the next bill."""
+        self.settled_on = settled_on
+        self.save(update_fields=["settled_on", "updated_at"])
+
+    def unsettle(self) -> None:
+        """Back to what its payments say."""
+        self.settled_on = None
+        self.save(update_fields=["settled_on", "updated_at"])
+
+    def offered_payments(self, search: str = "") -> list[Transaction]:
+        """Outgoing payments it could be linked to, each with `left` to link.
+
+        Near the due date, or anywhere in the ledger when searching. Those for exactly what the
+        bill owes come first, then the newest.
+        """
+        used = BillPayment.objects.filter(transaction=OuterRef("pk"))
+        rows = (
+            Transaction.objects.in_realm(self.realm_id)
+            .expenses()
+            .exclude(bill_payments__bill=self)
+            .annotate(left=F("amount") - sum_of(used, "transaction", "amount"))
+            .filter(left__gt=0)
+            .select_related("payment_method")
+        )
+        if search:
+            rows = rows.filter(
+                Q(description__icontains=search)
+                | Q(reference__icontains=search)
+                | Q(beneficiary__name__icontains=search)
+            )
+        else:
+            around = self.due_date or self.period
+            rows = rows.filter(date__range=(around - NEARBY, around + NEARBY))
+        exact = list(rows.filter(left=self.amount_owed)[:MAX_OFFERED])
+        others = rows.exclude(pk__in=[row.pk for row in exact])
+        return exact + list(others[: MAX_OFFERED - len(exact)])
+
+    def attach(self, filename: str, content_type: str, data: bytes) -> None:
+        """Keeps the original file, in place of any it had."""
+        BillAttachment.objects.update_or_create(
+            bill=self,
+            defaults={
+                "filename": filename,
+                "content_type": content_type,
+                "size": len(data),
+                "data": data,
+            },
+        )
 
 
 class BillUnit(models.Model):
@@ -185,6 +255,11 @@ class BillUnit(models.Model):
     @property
     def is_owner(self) -> bool:
         return self.rental_unit_id is None
+
+    @property
+    def party(self) -> str:
+        """Whose share it is."""
+        return self.rental_unit.name if self.rental_unit else "Owner"
 
 
 class BillLine(models.Model):
@@ -232,7 +307,7 @@ class BillLine(models.Model):
 
 
 class BillPayment(TenantModel):
-    """How much of an outgoing ledger payment went to a bill. See payments.py for the rules."""
+    """How much of an outgoing ledger payment went to a bill. See link_payments for the rules."""
 
     bill = models.ForeignKey(Bill, on_delete=models.CASCADE, related_name="payments")
     # Deleting the payment from the ledger means the bill owes that amount again.
@@ -241,6 +316,8 @@ class BillPayment(TenantModel):
     )
     amount = models.DecimalField(max_digits=12, decimal_places=2)
     created_at = models.DateTimeField(auto_now_add=True)
+
+    objects = BillPaymentQuerySet.as_manager()
 
     class Meta:
         ordering = ["transaction__date", "id"]
@@ -277,6 +354,8 @@ class Meter(TenantModel):
     tariff = models.CharField(max_length=50, blank=True)
     notes = models.TextField(blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
+
+    objects = MeterQuerySet.as_manager()
 
     class Meta:
         ordering = ["kind", "number"]

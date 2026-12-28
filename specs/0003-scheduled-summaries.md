@@ -141,7 +141,7 @@ monthly or once) instead of having to open the app.
 
 ## Implementation notes
 - **Backend:** `apps/notifications` (`models.py`, `delivery.py`, `services.py`, `crypto.py`,
-  `tasks.py`); frontend `src/routes/_app/summaries/`.
+  `tasks.py`); frontend `src/features/summaries/`.
 - **Tests:** `apps/notifications/test_notifications.py`; realm isolation of settings and
   Send test in `apps/realms/test_isolation.py`.
 - **Error messages** (AT-0003-20, added 2026-12-06): `DeliveryError` is an

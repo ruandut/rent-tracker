@@ -135,7 +135,7 @@ def test_at_0019_14_bill_payments_stay_in_their_realm(api, realm, mine, theirs):
 
     bill.refresh_from_db()
     assert bill.settled_on is None
-    assert list(BillPayment.objects.all()) == [link]
+    assert list(BillPayment.objects.across_realms().all()) == [link]
 
 
 def test_bill_attachment_of_other_realm_is_not_found(api, theirs):
@@ -153,7 +153,11 @@ def test_reading_a_bill_pdf_stays_in_this_realm(api, theirs):
         )
 
     assert read(theirs["bill-templates"]).status_code == 400
-    mine = BillTemplate.objects.exclude(realm=theirs["bills"].realm).get(is_default=True)
+    mine = (
+        BillTemplate.objects.across_realms()
+        .exclude(realm=theirs["bills"].realm)
+        .get(is_default=True)
+    )
     res = read(mine)
     assert res.status_code == 200, res.json()
     assert (res.json()["values"]["account_number"], res.json()["period"]) == ("1001", "2026-10-01")
@@ -239,7 +243,7 @@ def test_bills_cannot_use_other_realms_templates_or_units(api, realm, mine, thei
 
 
 def test_templates_cannot_send_charges_to_other_realms_units(api, mine, theirs):
-    definition = BillTemplate.objects.get(pk=theirs["bill-templates"].pk).definition
+    definition = BillTemplate.objects.across_realms().get(pk=theirs["bill-templates"].pk).definition
     definition["sections"][0]["allocation"] = {"to": "unit", "rental_unit": theirs["units"].id}
     body = {"name": "Routed", "definition": definition}
     assert api.post("/api/bill-templates/", body, format="json").status_code == 400
@@ -287,7 +291,7 @@ def test_charges_cannot_link_other_realms_payments(api, mine, theirs):
 def test_at_0006_36_new_rows_land_in_my_realm(api, realm, theirs):
     res = api.post("/api/units/", {"name": "Fresh"}, format="json")
     assert res.status_code == 201
-    assert RentalUnit.objects.get(pk=res.json()["id"]).realm == realm
+    assert RentalUnit.objects.across_realms().get(pk=res.json()["id"]).realm == realm
 
 
 def test_at_0006_37_names_are_unique_per_realm(api, theirs):
@@ -347,7 +351,7 @@ def test_at_0006_38_each_tab_works_in_its_own_realm(api, user, realm, theirs):
     created = api.post(
         "/api/units/", {"name": "Added there"}, format="json", HTTP_X_REALM=str(theirs["realm"].id)
     )
-    assert RentalUnit.objects.get(pk=created.json()["id"]).realm == theirs["realm"]
+    assert RentalUnit.objects.across_realms().get(pk=created.json()["id"]).realm == theirs["realm"]
 
 
 def test_at_0006_39_a_realm_im_not_in_is_refused(api, theirs):
@@ -466,7 +470,9 @@ def test_at_0017_10_another_realm_cannot_see_or_use_hand_made_invoices(api, real
 # Adding to this is a decision to review, not a way to make the test pass.
 ACROSS_REALMS = {
     "invoices/services.py::make_due_rent_invoices": "the hourly job, for every realm's rents",
-    "realms/admin.py::TenantAdmin.get_queryset": "the Django admin, for whoever runs the app",
+    "ledger/tasks.py::ledger_ping": "counts every entry, to show the worker reaches the database",
+    "notifications/services.py::_claim_next_due": "the worker, for every realm's summaries",
+    "realms/admin.py::everyones": "the Django admin, for whoever runs the app",
 }
 
 

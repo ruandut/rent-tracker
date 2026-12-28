@@ -27,7 +27,7 @@ def line(section, excl, vat="0", **extra):
 def bill_body(units, **overrides):
     house, flat = units
     return {
-        "template": BillTemplate.objects.get(is_default=True).id,
+        "template": BillTemplate.objects.across_realms().get(is_default=True).id,
         "period": "2026-11-01",
         "account_number": "1001",
         "due_date": "2026-12-20",

@@ -154,7 +154,7 @@ CSRF_TRUSTED_ORIGINS = env.list("CSRF_TRUSTED_ORIGINS", default=[])
 # unless DEBUG is on (HTTPS=false turns them off, as on a LAN-only install). Without
 # ALTCHA_HMAC_KEY the captcha's key is derived from DJANGO_SECRET_KEY.
 # The SPA's widget must wait a little longer than CAPTCHA_MIN_SECONDS (3 s): CAPTCHA_MIN_MS in
-# frontend/src/components/altcha.tsx.
+# frontend/src/features/auth/altcha.tsx.
 globals().update(foundation.security(env, debug=DEBUG, secret_key=SECRET_KEY))
 
 # --- Sign-in tokens ----------------------------------------------------------

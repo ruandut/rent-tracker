@@ -73,9 +73,7 @@ class Command(BaseCommand):
             user.save()
 
         # The demo user's oldest realm, which is where the realms migration put earlier demo data.
-        membership = (
-            RealmMembership.objects.filter(user=user).select_related("realm").order_by("id").first()
-        )
+        membership = RealmMembership.objects.of(user).first()
         realm = membership.realm if membership else create_realm(user, DEMO_REALM)
 
         if reset:
@@ -84,7 +82,7 @@ class Command(BaseCommand):
                 model.objects.filter(realm=realm).delete()
             for model in (Transaction, PaymentMethod, Beneficiary, RentalUnit):
                 model.objects.filter(realm=realm).delete()
-            Tag.objects.filter(realm=realm, is_system=False).delete()
+            Tag.objects.in_realm(realm).filter(is_system=False).delete()
 
         units = {
             name: RentalUnit.objects.get_or_create(

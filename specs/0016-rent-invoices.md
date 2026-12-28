@@ -306,9 +306,9 @@ first draft described but had no scenario for.
   `CombinedShare` when its rent combines charges), `emailing.py`, `tasks.py`
   (`make-due-rent-invoices`, hourly), migration `invoices.0003_rent_invoices`.
   `apps/notifications/delivery.send_email` gained attachments, BCC and Reply-To.
-  Frontend: `src/components/rent-dialog.tsx` (opened from a Rent column on the Units page),
-  `src/components/bill-invoices.tsx` (Email, the kind label, waiting shares on the bill page),
-  `src/routes/_app/invoices/index.tsx` (Rent and Municipal filters, the rent invoice dialog).
+  Frontend: `src/features/rent/` (opened from a Rent column on the Units page),
+  `src/features/bills/bill-invoices.tsx` (Email, the kind label, waiting shares on the bill page),
+  `src/features/invoices/` (Rent and Municipal filters, the rent invoice dialog).
 - **Combined invoices on the bill page** show only that bill's part of the invoice
   (`bill_share_total`), so the "Invoices come to" check against the amount due still holds;
   waiting shares count towards it too.
@@ -340,7 +340,7 @@ first draft described but had no scenario for.
 - **Code:** `RentSchedule.past_months` and `check_past_month`, `invoice_past_month` in
   `apps/invoices/services.py` (it and the worker share `InvoiceQuerySet.issue_rent`), the
   `invoice-month` action on `RentScheduleViewSet`, and `past_months` on `RentScheduleSerializer`.
-  Frontend: `PastMonth` in `src/components/rent-dialog.tsx`.
+  Frontend: `PastMonth` in `src/features/rent/`.
 - **Why rent alone:** waiting municipal shares belong on the next scheduled invoice, so an old
   month's invoice doesn't pull in bills from later months.
 - **Tests:** `test_at_0016_24` to `_26`; `test_at_0016_13_…` also checks another realm's rent

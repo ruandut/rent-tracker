@@ -22,12 +22,13 @@ from django.utils import timezone
 
 from apps.bills.models import Bill
 from apps.bills.signals import bill_deleting, bill_saved
+from apps.core.dates import month_start
 from apps.notifications.delivery import DeliveryError
 from apps.realms.signals import realm_created
 
 from .emailing import email_invoice
 from .lines import bill_lines
-from .models import CombinedShare, Invoice, InvoiceTemplate, RentSchedule, month_start
+from .models import CombinedShare, Invoice, InvoiceTemplate, RentSchedule
 
 logger = logging.getLogger(__name__)
 

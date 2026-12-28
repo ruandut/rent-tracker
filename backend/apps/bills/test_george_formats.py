@@ -295,12 +295,16 @@ def test_at_0012_14_a_detailed_statement_saves_with_the_owners_share(api, linked
     }
 
     # The owner's rates are a charge with no unit; journals make no rows at all.
-    charges = {(c.rental_unit, c.category): c.amount for c in MunicipalCharge.objects.all()}
+    charges = {
+        (c.rental_unit, c.category): c.amount for c in MunicipalCharge.objects.across_realms()
+    }
     assert charges[None, "rates_taxes"] == Decimal("1508.54")
     assert charges[house, "refuse"] == Decimal("391.01")
-    assert not any(c.amount > Decimal("4000") for c in MunicipalCharge.objects.all())
+    assert not any(c.amount > Decimal("4000") for c in MunicipalCharge.objects.across_realms())
     # Each unit's water usage and cost; electricity is the owner's, so no unit has a reading.
-    readings = {(r.rental_unit, r.kind): (r.usage, r.cost) for r in UtilityReading.objects.all()}
+    readings = {
+        (r.rental_unit, r.kind): (r.usage, r.cost) for r in UtilityReading.objects.across_realms()
+    }
     assert readings == {
         (house, "water"): (Decimal("9.00"), Decimal("272.79")),
         (flat, "water"): (Decimal("51.00"), Decimal("1706.65")),
@@ -321,7 +325,9 @@ def test_at_0012_21_usage_stays_with_the_unit_when_the_owner_pays(api, linked):
         "units": draft["units"],
     }
     assert api.post("/api/bills/", body, format="json").status_code == 201
-    readings = {(r.rental_unit, r.kind): (r.usage, r.cost) for r in UtilityReading.objects.all()}
+    readings = {
+        (r.rental_unit, r.kind): (r.usage, r.cost) for r in UtilityReading.objects.across_realms()
+    }
     assert readings == {
         (house, "water"): (Decimal("9.00"), Decimal("0.00")),
         (flat, "water"): (Decimal("51.00"), Decimal("0.00")),

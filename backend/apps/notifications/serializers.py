@@ -6,7 +6,6 @@ from rest_framework import serializers
 
 from apps.realms.access import RealmScopedSerializer
 
-from .crypto import encrypt
 from .models import DeliverySettings, SummarySchedule
 
 CHAT_ID = re.compile(r"^(-?\d+|@\w+)$")
@@ -40,31 +39,9 @@ class DeliverySettingsSerializer(serializers.ModelSerializer):
     def get_has_telegram_bot_token(self, obj) -> bool:
         return bool(obj.telegram_bot_token_encrypted)
 
-    def validate(self, attrs):
-        """A saved password only ever goes to the server it was saved for: otherwise anyone who
-        can change the server could have it sent to theirs."""
-        saved = self.instance
-        if not saved.smtp_password_encrypted or attrs.get("smtp_password"):
-            return attrs
-        # No server at all sends nothing: update() forgets the password.
-        if attrs.get("smtp_host", saved.smtp_host) and any(
-            name in attrs and attrs[name] != getattr(saved, name)
-            for name in ("smtp_host", "smtp_port", "smtp_use_tls")
-        ):
-            raise serializers.ValidationError(
-                {"smtp_password": "Enter the password again to change the mail server."}
-            )
-        return attrs
-
     def update(self, instance, validated_data):
-        if validated_data.get("smtp_host") == "":
-            instance.smtp_password_encrypted = ""
-        # Blank means "leave it as it is", since the form can never show the saved value.
-        if password := validated_data.pop("smtp_password", ""):
-            instance.smtp_password_encrypted = encrypt(password)
-        if token := validated_data.pop("telegram_bot_token", ""):
-            instance.telegram_bot_token_encrypted = encrypt(token)
-        return super().update(instance, validated_data)
+        instance.change(**validated_data)
+        return instance
 
 
 class SummaryScheduleSerializer(RealmScopedSerializer):

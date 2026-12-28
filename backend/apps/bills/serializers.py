@@ -6,6 +6,8 @@ from django.core.validators import FileExtensionValidator
 from django.utils import timezone
 from rest_framework import serializers
 
+from apps.core.dates import month_start
+from apps.core.money import ZERO
 from apps.ledger.models import RentalUnit, Transaction
 from apps.realms.access import RealmScopedSerializer
 
@@ -13,7 +15,6 @@ from .allocation import DEFAULT, TARGETS, UNIT
 from .models import (
     BILL_FIELDS,
     LINE_FIELDS,
-    ZERO,
     Bill,
     BillLine,
     BillPayment,
@@ -22,7 +23,7 @@ from .models import (
     Destination,
     Meter,
 )
-from .services import save_bill, save_template
+from .services import save_bill
 
 MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024
 # The type is taken from this list rather than from what the browser claims.
@@ -124,7 +125,7 @@ class BillTemplateSerializer(RealmScopedSerializer):
     class Meta:
         model = BillTemplate
         fields = ["id", "name", "is_default", "definition", "bill_count"]
-        # save_template hands the default over, so a second one isn't a conflict.
+        # Saving hands the default over, so a second one isn't a conflict.
         extra_kwargs = {"is_default": {"validators": []}}
 
     def validate_definition(self, value):
@@ -140,17 +141,13 @@ class BillTemplateSerializer(RealmScopedSerializer):
         ]
         wanted = {allocation["rental_unit"] for allocation in allocations}
         found = set(
-            RentalUnit.objects.filter(realm=self.realm, id__in=wanted).values_list("id", flat=True)
+            RentalUnit.objects.in_realm(self.realm)
+            .filter(id__in=wanted)
+            .values_list("id", flat=True)
         )
         if wanted - found:
             raise serializers.ValidationError("A section sends its charges to an unknown unit.")
         return data
-
-    def create(self, validated_data):
-        return save_template(None, validated_data)
-
-    def update(self, instance, validated_data):
-        return save_template(instance, validated_data)
 
 
 def _is_blank(value) -> bool:
@@ -205,16 +202,12 @@ class BillLineSerializer(RealmScopedSerializer):
 JOURNAL = BillLine.ChargeType.JOURNAL
 
 
-def _share_name(share: BillUnit) -> str:
-    return share.rental_unit.name if share.rental_unit else "Owner"
-
-
 class BillUnitSerializer(RealmScopedSerializer):
     """A share of a bill. The owner's has `owner` set and no rental unit. Its total is
     everything charged to it, journals included."""
 
     owner = serializers.BooleanField(source="is_owner", default=False)
-    rental_unit_name = serializers.SerializerMethodField()
+    rental_unit_name = serializers.CharField(source="party", read_only=True)
     total = serializers.SerializerMethodField()
     lines = BillLineSerializer(many=True, required=False)
 
@@ -230,9 +223,6 @@ class BillUnitSerializer(RealmScopedSerializer):
             raise serializers.ValidationError({"rental_unit": "Pick a unit for each share."})
         attrs.setdefault("rental_unit", None)
         return attrs
-
-    def get_rental_unit_name(self, share) -> str:
-        return _share_name(share)
 
     def get_total(self, share) -> Decimal:
         return sum((line.total for line in share.lines.all()), ZERO)
@@ -389,7 +379,7 @@ class BillSummarySerializer(RealmScopedSerializer):
             {
                 "rental_unit": share.rental_unit_id,
                 "owner": share.is_owner,
-                "rental_unit_name": _share_name(share),
+                "rental_unit_name": share.party,
                 "total": sum(
                     (line.total for line in share.lines.all() if line.charge_type != JOURNAL), ZERO
                 ),
@@ -422,7 +412,7 @@ class BillSerializer(BillSummarySerializer):
         # Normalise before the uniqueness check runs, so any day in a month collides correctly.
         value = super().to_internal_value(data)
         if "period" in value:
-            value["period"] = value["period"].replace(day=1)
+            value["period"] = month_start(value["period"])
         return value
 
     def validate_units(self, units):
@@ -436,11 +426,7 @@ class BillSerializer(BillSummarySerializer):
     def validate(self, attrs):
         # A bill keeps its layout for life, so the template only counts when it's first logged.
         attrs.pop("template", None) if self.instance else None
-        layout = (
-            self.instance.layout
-            if self.instance
-            else {"name": attrs["template"].name, **attrs["template"].definition}
-        )
+        layout = self.instance.layout if self.instance else attrs["template"].layout()
         attrs["layout"] = layout
 
         current = {} if self.instance is None else self.instance.extra

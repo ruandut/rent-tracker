@@ -35,7 +35,7 @@ def bills(api, units):
     for period in ("2026-10-01", "2026-11-01"):
         body = bill_body(units, period=period)
         assert api.post("/api/bills/", body, format="json").status_code == 201
-    return list(Bill.objects.order_by("period"))
+    return list(Bill.objects.across_realms().order_by("period"))
 
 
 def delete_selected(admin, url, rows):
@@ -63,15 +63,15 @@ def test_a_bill_someone_has_paid_stays(admin, bills):
     res = delete_selected(admin, BILLS, bills)
     assert refused in res.content.decode()
     assert [bill.invoices.count() for bill in bills] == [3, 3]
-    assert Bill.objects.count() == 2
+    assert Bill.objects.across_realms().count() == 2
     assert not LogEntry.objects.exists()
 
 
 def test_a_settled_bill_stays(admin, bills):
-    Bill.objects.filter(pk=bills[0].pk).update(settled_on=date(2026, 12, 1))
+    Bill.objects.across_realms().filter(pk=bills[0].pk).update(settled_on=date(2026, 12, 1))
     res = delete_selected(admin, BILLS, bills[:1])
     assert "Mark it unsettled before deleting it." in res.content.decode()
-    assert Bill.objects.count() == 2
+    assert Bill.objects.across_realms().count() == 2
 
 
 def test_deleting_a_bill_takes_its_charges_with_it(admin, api, units):
@@ -89,8 +89,8 @@ def test_deleting_a_bill_takes_its_charges_with_it(admin, api, units):
     invoice = make_rent_invoice(rent, today=date(2026, 11, 1))
     assert invoice.total == Decimal("8627.82")
 
-    delete_selected(admin, BILLS, Bill.objects.all())
-    assert not Bill.objects.exists()
+    delete_selected(admin, BILLS, Bill.objects.across_realms().all())
+    assert not Bill.objects.across_realms().exists()
     assert Invoice.objects.in_realm(house.realm).get() == invoice
     invoice.refresh_from_db()
     assert (invoice.total, len(invoice.lines)) == (Decimal("8000.00"), 1)

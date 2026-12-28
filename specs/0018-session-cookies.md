@@ -222,8 +222,8 @@ Key files:
   `rent-tracker.auth` key removed on load; `isLoggedIn()` is async and refreshes once;
   refreshes send `X-Requested-With: rent-tracker`, retry once on `token_rotated`, and run under
   `navigator.locks` where it exists; `logout()` calls `token/logout/`.
-- `frontend/src/routes/_app.tsx`, `login.tsx`: async guards. `register.tsx`,
-  `components/app-sidebar.tsx`: the new store and sign-out.
+- `frontend/src/routes/_app.tsx`, `login.tsx`: async guards. `src/features/auth/` and
+  `src/features/shell/user-menu.tsx`: the new store and sign-out.
 - Tests: `backend/apps/accounts/test_tokens.py` (AT-0018-01..11, plus joining from an
   invitation), `backend/apps/realms/test_isolation.py` (AT-0018-12). `test_mfa.py`,
   `test_captcha.py` and `core/test_backups.py` now refresh with the cookie.

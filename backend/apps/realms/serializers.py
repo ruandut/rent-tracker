@@ -26,6 +26,28 @@ class RealmSerializer(serializers.ModelSerializer):
         return value
 
 
+class ConfirmDeleteSerializer(serializers.Serializer):
+    """Deleting a realm takes everything in it, so its name (in the context) is typed out first."""
+
+    confirm = serializers.CharField(default="", allow_blank=True, allow_null=True)
+
+    def validate_confirm(self, value):
+        if (value or "").strip() != self.context["realm"].name:
+            raise serializers.ValidationError("Type the realm's name to confirm.")
+        return value
+
+
+class LeaveSerializer(serializers.Serializer):
+    """Who takes over, by user id, when the last admin leaves."""
+
+    new_admin = serializers.IntegerField(
+        required=False,
+        allow_null=True,
+        default=None,
+        error_messages={"invalid": "Choose who takes over as admin."},
+    )
+
+
 class MemberSerializer(serializers.ModelSerializer):
     id = serializers.IntegerField(source="user.id", read_only=True)
     username = serializers.CharField(source="user.username", read_only=True)
@@ -35,6 +57,16 @@ class MemberSerializer(serializers.ModelSerializer):
         model = RealmMembership
         fields = ["id", "username", "email", "role", "joined_at"]
         read_only_fields = ["joined_at"]
+        extra_kwargs = {
+            "role": {
+                "required": True,
+                "error_messages": {
+                    "required": "Choose admin or member.",
+                    "null": "Choose admin or member.",
+                    "invalid_choice": "Choose admin or member.",
+                },
+            }
+        }
 
 
 class InvitationSerializer(serializers.ModelSerializer):

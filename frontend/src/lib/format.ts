@@ -22,6 +22,9 @@ export const formatDate = (iso: string) => day.format(parseLocal(iso));
 export const formatMonth = (iso: string) =>
   month.format(parseLocal(iso.length === 7 ? `${iso}-01` : iso));
 
+/** "2026-03-01" → "Mar '26", for a chart's axis. */
+export const formatMonthShort = (iso: string) => formatMonth(iso).replace(" 20", " '");
+
 export function parseLocal(iso: string): Date {
   const [y, m, d] = iso.split("-").map(Number);
   return new Date(y, m - 1, d);
@@ -32,17 +35,18 @@ export function toIso(date: Date): string {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 }
 
+/** The day `days` after `iso` (before it, when negative). */
+export function addDays(iso: string, days: number): string {
+  const date = parseLocal(iso);
+  return toIso(new Date(date.getFullYear(), date.getMonth(), date.getDate() + days));
+}
+
+/** A month input's "2026-03" as the API takes months: its first day. */
+export const monthStart = (month: string) => `${month}-01`;
+
 export const today = () => toIso(new Date());
 export const thisMonth = () => today().slice(0, 7);
 
-/**
- * An amount as a bill prints it → a plain number string, "" if it isn't one.
- * "(R 1,638.50)" → "-1638.50": brackets mean a credit.
- */
-export function parseBillAmount(text: string): string {
-  const trimmed = text.trim();
-  const negative = trimmed.startsWith("(") || trimmed.startsWith("-") || trimmed.startsWith("−");
-  const digits = trimmed.replace(/[^\d.]/g, "");
-  if (!digits || Number.isNaN(Number(digits))) return "";
-  return negative ? `-${digits}` : digits;
-}
+/** "1 bill", "3 bills". */
+export const formatCount = (count: number, noun: string) =>
+  `${count} ${count === 1 ? noun : `${noun}s`}`;

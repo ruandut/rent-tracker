@@ -1,5 +1,7 @@
 """Realm management: creating, switching, members, leaving, deleting and invitations."""
 
+import threading
+import time
 from datetime import date, timedelta
 from decimal import Decimal
 from unittest.mock import patch
@@ -9,11 +11,12 @@ from django.apps import apps
 from django.contrib.auth import get_user_model
 from django.core import mail
 from django.core.management import call_command
+from django.db import connection
 from django.utils import timezone
-from rest_framework.exceptions import ValidationError
 from rest_framework.test import APIClient
 
 from apps.bills.models import BillPayment, BillTemplate
+from apps.core.errors import UserFacingError
 from apps.ledger.models import PaymentMethod, Tag
 from apps.notifications import services as notification_services
 from apps.notifications.models import DeliverySettings, SummarySchedule
@@ -172,6 +175,7 @@ def test_at_0006_15_the_last_admin_hands_over_first(api, user, realm, member):
     url = f"/api/realms/{realm.id}/leave/"
     assert api.post(url).status_code == 400
     assert api.post(url, {"new_admin": 99999}).status_code == 400
+    assert api.post(url, {"new_admin": "abc"}).status_code == 400
     assert api.post(url, {"new_admin": member.id}).status_code == 204
     assert RealmMembership.objects.get(realm=realm).user == member
     assert RealmMembership.objects.get(realm=realm).is_admin
@@ -184,6 +188,61 @@ def rows_in(realm) -> dict[str, int]:
         for model in apps.get_models()
         if any(field.name == "realm" for field in model._meta.concrete_fields)
     }
+
+
+def test_handing_over_to_nobody_says_what_to_do(api, realm, member):
+    res = api.post(f"/api/realms/{realm.id}/leave/", {"new_admin": ""}, format="json")
+    assert res.status_code == 400
+    assert res.json() == {"new_admin": ["Choose who takes over as admin."]}
+
+
+def test_removing_someone_already_gone_is_refused(realm, member):
+    gone = RealmMembership.objects.get(user=member, realm=realm)
+    RealmMembership.objects.filter(pk=gone.pk).delete()
+    for act in (services.remove_member, services.leave):
+        with pytest.raises(UserFacingError):
+            act(gone)
+
+
+@pytest.mark.django_db(transaction=True)
+def test_accepting_while_an_admin_is_demoted(user, realm, monkeypatch):
+    """Demoting cancels open invitations, and accepting holds one: neither may wait forever."""
+    leaving = join(make_user("leaving"), realm, role="admin")
+    joining = make_user("joining")
+    invitation = services.invite(realm, "joining@example.com", "member", user)
+    answered, results = threading.Event(), {}
+    respond = services._respond
+
+    def slowly(*args):
+        respond(*args)
+        answered.set()
+        time.sleep(0.5)
+
+    monkeypatch.setattr(services, "_respond", slowly)
+
+    def accepting():
+        services.accept(invitation, joining)
+
+    def demoting():
+        services.set_role(leaving, "member")
+
+    def run(name, action):
+        try:
+            action()
+            results[name] = "done"
+        except Exception as exc:
+            results[name] = repr(exc)
+        finally:
+            connection.close()
+
+    accept = threading.Thread(target=run, args=("accept", accepting))
+    demote = threading.Thread(target=run, args=("demote", demoting))
+    accept.start()
+    assert answered.wait(5)
+    demote.start()
+    accept.join(10)
+    demote.join(10)
+    assert results == {"accept": "done", "demote": "done"}
 
 
 def test_at_0006_16_deleting_needs_the_name_and_removes_everything(realm, member, theirs):
@@ -340,7 +399,7 @@ def test_a_member_opening_someones_link_doesnt_use_it_up(api, invited):
 def test_two_answers_at_once_count_as_one(realm, invited):
     first, second = (RealmInvitation.objects.get() for _ in range(2))
     services.accept(first, invited)
-    with pytest.raises(ValidationError):
+    with pytest.raises(UserFacingError):
         services.register(second, "second", "a-long-passphrase")
     assert not User.objects.filter(username="second").exists()
 
@@ -404,7 +463,7 @@ def test_at_0006_46_summaries_to_someone_who_left_stop(api, realm, member, how):
         api.delete(f"/api/realms/{realm.id}/members/{member.id}/")
     else:
         client_for(member).post(f"/api/realms/{realm.id}/leave/")
-    enabled = SummarySchedule.objects.filter(is_enabled=True)
+    enabled = SummarySchedule.objects.across_realms().filter(is_enabled=True)
     assert set(enabled) == {mine, elsewhere} and theirs not in enabled
 
 

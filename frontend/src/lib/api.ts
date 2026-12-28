@@ -1,11 +1,6 @@
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { toast } from "sonner";
-
 import { noteMaintenance } from "@/lib/maintenance";
 import { queryClient } from "@/lib/query-client";
-import type { RealmRole } from "@/lib/types";
 import { refreshAccessToken, useAuth } from "@/stores/auth";
-import { useFilterParams } from "@/stores/filters";
 import { useRealm } from "@/stores/realm";
 
 export class ApiError extends Error {
@@ -94,84 +89,26 @@ export async function apiBlob(path: string): Promise<Blob> {
   return res.blob();
 }
 
-const withParams = (path: string, params: Record<string, string>) => {
-  const qs = new URLSearchParams(params).toString();
-  return qs ? `${path}?${qs}` : path;
-};
+/** A write with a JSON body. */
+export const send = <T>(method: "POST" | "PATCH" | "DELETE", path: string, body?: object) =>
+  api<T>(path, { method, body: body && JSON.stringify(body) });
 
-/**
- * A list endpoint, filtered by the shared date range + unit (and any `extra` params).
- * keepPreviousData: changing a filter keeps the current rows on screen until the new ones land.
- */
-export function useList<T>(resource: string, extra: Record<string, string> = {}) {
-  const params = { ...useFilterParams(), ...extra };
-  return useQuery({
-    queryKey: [resource, params],
-    queryFn: () => api<T[]>(withParams(`/api/${resource}/`, params)),
-    placeholderData: keepPreviousData,
+/** Sends files, and plain fields with them, as a form. */
+export function upload<T>(path: string, fields: Record<string, string | Blob>) {
+  const body = new FormData();
+  for (const [name, value] of Object.entries(fields)) body.append(name, value);
+  return api<T>(path, { method: "POST", body });
+}
+
+/** Public JSON: these calls must not carry an old session's token. */
+export async function publicApi<T>(path: string, body?: object): Promise<T> {
+  const res = await fetch(path, {
+    method: body ? "POST" : "GET",
+    headers: { "Content-Type": "application/json" },
+    body: body && JSON.stringify(body),
   });
-}
-
-/** Same as useList but without the shared filters: for pickers that need every option. */
-export function useAll<T>(resource: string) {
-  return useQuery({ queryKey: [resource, "all"], queryFn: () => api<T[]>(`/api/${resource}/`) });
-}
-
-export function useFiltered<T>(path: string, key: string) {
-  const params = useFilterParams();
-  return useQuery({
-    queryKey: [key, params],
-    queryFn: () => api<T>(withParams(path, params)),
-    placeholderData: keepPreviousData,
-  });
-}
-
-/**
- * Create (no id) or update (with id). Every screen shows totals derived from transactions,
- * so a successful write simply invalidates everything rather than tracking dependencies.
- */
-export function useSave<T extends { id?: number }>(resource: string, label: string) {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: ({ id, ...body }: T) =>
-      api(id ? `/api/${resource}/${id}/` : `/api/${resource}/`, {
-        method: id ? "PATCH" : "POST",
-        body: JSON.stringify(body),
-      }),
-    onSuccess: (_data, vars) => {
-      toast.success(`${label} ${vars.id ? "updated" : "added"}`);
-      void queryClient.invalidateQueries();
-    },
-  });
-}
-
-export function useRemove(resource: string, label: string) {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: (id: number) => api(`/api/${resource}/${id}/`, { method: "DELETE" }),
-    onSuccess: () => {
-      toast.success(`${label} deleted`);
-      void queryClient.invalidateQueries();
-    },
-    onError: (error) => toast.error(error.message),
-  });
-}
-
-export type RealmRef = { id: number; name: string; role: RealmRole };
-
-export type Me = {
-  id: number;
-  username: string;
-  email: string;
-  /** The realm this tab's requests work in; null when the user has none (or lost access). */
-  realm: RealmRef | null;
-  realms: RealmRef[];
-  /** The release running, and the commit its image was built from (null when run locally). */
-  app: { version: string; commit: string | null };
-};
-
-/** Keyed by the tab's realm, as the answer depends on the X-Realm header sent with it. */
-export function useMe() {
-  const realmId = useRealm((s) => s.realmId);
-  return useQuery({ queryKey: ["me", realmId], queryFn: () => api<Me>("/api/auth/me/") });
+  await noteMaintenance(res);
+  const data = await res.json().catch(() => null);
+  if (!res.ok) throw new ApiError(res.status, data);
+  return data as T;
 }

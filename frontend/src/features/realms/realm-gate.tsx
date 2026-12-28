@@ -1,13 +1,13 @@
 import { Link, useMatchRoute } from "@tanstack/react-router";
 import { Building } from "lucide-react";
-import { Fragment, useEffect, type ReactNode } from "react";
+import { Fragment, type ReactNode, useEffect } from "react";
 
 import { EmptyState, TableSkeleton } from "@/components/page";
 import { Button } from "@/components/ui/button";
-import { useMe } from "@/lib/api";
 import { useRealm } from "@/stores/realm";
 
-import { enterRealm } from "./use-realms";
+import { useMe } from "./api";
+import { enterRealm } from "./enter-realm";
 
 /**
  * Settles which realm this tab works in before any realm data loads, and shows the way in when

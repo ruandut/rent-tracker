@@ -4,10 +4,10 @@ from collections import defaultdict
 from decimal import Decimal
 
 from django.dispatch import receiver
-from rest_framework.exceptions import ValidationError
 
 from apps.bills.models import Bill, BillLine, Destination
 from apps.bills.signals import bill_saved
+from apps.core.errors import UserFacingError
 
 from .models import MunicipalCharge, UtilityReading
 
@@ -55,23 +55,18 @@ def _sync_readings(bill, groups):
         if destination in READING_KINDS and unit is not None
     }
     keep = {(unit.id, kind) for unit, kind in wanted}
-    for row in bill.readings.all():
-        if (row.rental_unit_id, row.kind) not in keep:
-            row.delete()
+    gone = [row.pk for row in bill.readings.all() if (row.rental_unit_id, row.kind) not in keep]
+    bill.readings.filter(pk__in=gone).delete()
 
     for (unit, kind), lines in wanted.items():
-        clash = UtilityReading.objects.filter(rental_unit=unit, kind=kind, period=bill.period)
-        if clash.exclude(bill=bill).exists():
+        logged = UtilityReading.objects.in_realm(bill.realm_id)
+        if logged.clashing_with(bill, unit, kind).exists():
             label = UtilityReading.Kind(kind).label.lower()
-            raise ValidationError(
-                {
-                    "detail": f"{unit.name} already has {label} logged for "
-                    f"{bill.period:%B %Y} that isn't from this bill. Delete it under "
-                    "Water & electricity, then save again."
-                }
+            raise UserFacingError(
+                f"{unit.name} already has {label} logged for {bill.period:%B %Y} that isn't from "
+                "this bill. Delete it under Water & electricity, then save again."
             )
-        UtilityReading.objects.update_or_create(
-            bill=bill,
+        bill.readings.update_or_create(
             rental_unit=unit,
             kind=kind,
             defaults={
@@ -91,13 +86,11 @@ def _sync_charges(bill, groups):
         if destination in CHARGE_CATEGORIES
     }
     keep = {(unit.id if unit else None, category) for unit, category in wanted}
-    for row in bill.charges.all():
-        if (row.rental_unit_id, row.category) not in keep:
-            row.delete()
+    gone = [row.pk for row in bill.charges.all() if (row.rental_unit_id, row.category) not in keep]
+    bill.charges.filter(pk__in=gone).delete()
 
     for (unit, category), lines in wanted.items():
-        MunicipalCharge.objects.update_or_create(
-            bill=bill,
+        bill.charges.update_or_create(
             rental_unit=unit,
             category=category,
             defaults={

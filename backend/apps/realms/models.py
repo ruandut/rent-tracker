@@ -8,8 +8,12 @@ import uuid
 from datetime import timedelta
 
 from django.conf import settings
-from django.db import models
-from django.utils import timezone
+from django.db import models, transaction
+
+from apps.core.errors import UserFacingError
+
+from .membership import InvitationQuerySet, MembershipQuerySet
+from .querysets import checking_constraints
 
 
 class Realm(models.Model):
@@ -35,6 +39,44 @@ class TenantModel(models.Model):
     class Meta:
         abstract = True
 
+    def validate_constraints(self, *args, **kwargs):
+        with checking_constraints():
+            super().validate_constraints(*args, **kwargs)
+
+
+class RealmTemplate(TenantModel):
+    """Base for templates of which each realm has exactly one default: a new one takes over, and
+    the last one can't step down or be deleted. The model adds the database constraint, and its
+    `objects` extends TenantQuerySet.
+    """
+
+    is_default = models.BooleanField(default=False)
+
+    class Meta:
+        abstract = True
+
+    @transaction.atomic
+    def save(self, *args, **kwargs):
+        defaults = type(self).objects.in_realm(self.realm_id).filter(is_default=True)
+        others = defaults.exclude(pk=self.pk)
+        if self.is_default:
+            # The old one first: the database allows only one at a time.
+            others.update(is_default=False)
+        elif defaults.filter(pk=self.pk).exists():
+            raise UserFacingError(
+                "Make another template the default instead; there's always one.", field="is_default"
+            )
+        elif not others.exists():
+            self.is_default = True  # A realm that has none gets one.
+        super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        if self.is_default:
+            raise UserFacingError(
+                "This is the default template. Make another one the default first."
+            )
+        return super().delete(*args, **kwargs)
+
 
 class RealmMembership(models.Model):
     class Role(models.TextChoices):
@@ -48,6 +90,8 @@ class RealmMembership(models.Model):
     role = models.CharField(max_length=10, choices=Role.choices, default=Role.MEMBER)
     joined_at = models.DateTimeField(auto_now_add=True)
 
+    objects = MembershipQuerySet.as_manager()
+
     class Meta:
         ordering = ["joined_at", "id"]
         constraints = [
@@ -60,15 +104,6 @@ class RealmMembership(models.Model):
     @property
     def is_admin(self) -> bool:
         return self.role == self.Role.ADMIN
-
-
-class InvitationQuerySet(models.QuerySet):
-    def open(self):
-        """Not answered yet, and not expired: the ones whose link still works."""
-        return self.filter(
-            status=RealmInvitation.Status.PENDING,
-            created_at__gt=timezone.now() - RealmInvitation.LIFETIME,
-        )
 
 
 class RealmInvitation(models.Model):
@@ -140,3 +175,7 @@ class Profile(models.Model):
     @classmethod
     def of(cls, user) -> Profile:
         return cls.objects.get_or_create(user=user)[0]
+
+    def focus(self, realm: Realm | None) -> None:
+        self.focused_realm = realm
+        self.save(update_fields=["focused_realm"])

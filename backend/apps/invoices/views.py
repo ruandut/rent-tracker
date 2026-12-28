@@ -3,11 +3,11 @@ from django.shortcuts import get_object_or_404
 from django.utils.http import content_disposition_header
 from rest_framework import status
 from rest_framework.decorators import action, api_view
-from rest_framework.exceptions import MethodNotAllowed, NotFound, ValidationError
+from rest_framework.exceptions import MethodNotAllowed, NotFound
 from rest_framework.response import Response
 
 from apps.bills.models import Bill
-from apps.core.filters import RangeFilter
+from apps.core.filters import RangeFilter, id_param
 from apps.realms.access import RealmScopedViewSet
 
 from .emailing import email_invoice
@@ -39,9 +39,8 @@ class InvoiceViewSet(RealmScopedViewSet):
 
     def get_serializer_context(self):
         context = super().get_serializer_context()
-        bill = self.request.query_params.get("bill", "")
-        if self.action == "list" and bill.isdigit():
-            context["bill_id"] = int(bill)
+        if self.action == "list":
+            context["bill_id"] = id_param(self.request, "bill")
         return context
 
     def get_queryset(self):
@@ -49,15 +48,10 @@ class InvoiceViewSet(RealmScopedViewSet):
         if self.action != "list":
             return qs
         params = self.request.query_params
-        if bill := params.get("bill"):
-            if not bill.isdigit():
-                raise ValidationError({"bill": "Must be an id."})
+        if bill := id_param(self.request, "bill"):
             return qs.charging(bill).order_by("number")  # whatever the date range
-        f = RangeFilter.from_request(self.request)
-        if f.date_from:
-            # A month counts as "in range" if any part of it is: compare against the month start.
-            f = RangeFilter(f.date_from.replace(day=1), f.date_to, f.unit)
-        qs = qs.filter(f.q(date_field="period"))
+        months = RangeFilter.from_request(self.request).months()
+        qs = qs.filter(months.q(date_field="period"))
         if params.get("status") == "paid":
             qs = qs.paid()
         elif params.get("status") == "unpaid":

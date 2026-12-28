@@ -10,21 +10,23 @@ from foundation.security import captcha, tokens
 from foundation.security.throttling import AuthThrottle, with_defaults
 from rest_framework import status, viewsets
 from rest_framework.decorators import action, api_view, permission_classes, throttle_classes
-from rest_framework.exceptions import PermissionDenied, ValidationError
+from rest_framework.exceptions import PermissionDenied
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework_simplejwt.tokens import RefreshToken
 
+from apps.core.errors import UserFacingError
+
 from . import services
-from .models import Realm, RealmInvitation, RealmMembership
+from .models import Profile, Realm, RealmInvitation, RealmMembership
 from .serializers import (
+    ConfirmDeleteSerializer,
     InvitationSerializer,
+    LeaveSerializer,
     MemberSerializer,
     RealmSerializer,
     RegisterSerializer,
 )
-
-Pending = RealmInvitation.Status.PENDING
 
 
 def _open_by_token(token) -> RealmInvitation:
@@ -41,9 +43,7 @@ class RealmViewSet(viewsets.ViewSet):
 
     def _membership(self, pk) -> RealmMembership:
         """The user's own membership of realm `pk`; 404 for realms they aren't in."""
-        return get_object_or_404(
-            RealmMembership.objects.select_related("realm"), realm_id=pk, user=self.request.user
-        )
+        return get_object_or_404(RealmMembership.objects.of(self.request.user), realm_id=pk)
 
     def _admin(self, pk) -> RealmMembership:
         membership = self._membership(pk)
@@ -89,26 +89,23 @@ class RealmViewSet(viewsets.ViewSet):
     def destroy(self, request, pk=None):
         """Deletes the realm and everything in it. The body must repeat the realm's name."""
         realm = self._admin(pk).realm
-        if (request.data.get("confirm") or "").strip() != realm.name:
-            raise ValidationError({"confirm": "Type the realm's name to confirm."})
+        confirm = ConfirmDeleteSerializer(data=request.data, context={"realm": realm})
+        confirm.is_valid(raise_exception=True)
         realm.delete()
         return Response(status=status.HTTP_204_NO_CONTENT)
 
     @action(detail=True, methods=["post"])
     def switch(self, request, pk=None):
         membership = self._membership(pk)
-        services.focus(request.user, membership.realm)
+        Profile.of(request.user).focus(membership.realm)
         return Response(self._realm_data(membership.realm, membership.role))
 
     @action(detail=True, methods=["post"])
     def leave(self, request, pk=None):
         membership = self._membership(pk)
-        new_admin = None
-        if new_admin_id := request.data.get("new_admin"):
-            new_admin = RealmMembership.objects.filter(realm_id=pk, user_id=new_admin_id).first()
-            if new_admin is None:
-                raise ValidationError({"new_admin": "They aren't a member of this realm."})
-        services.leave(membership, new_admin)
+        entered = LeaveSerializer(data=request.data)
+        entered.is_valid(raise_exception=True)
+        services.leave(membership, entered.validated_data["new_admin"])
         return Response(status=status.HTTP_204_NO_CONTENT)
 
     # --- members ---------------------------------------------------------------------------
@@ -127,13 +124,13 @@ class RealmViewSet(viewsets.ViewSet):
         )
         if request.method == "DELETE":
             if target.pk == me.pk:
-                raise ValidationError({"detail": "Use Leave to remove yourself."})
+                raise UserFacingError("Use Leave to remove yourself.")
             services.remove_member(target)
             return Response(status=status.HTTP_204_NO_CONTENT)
-        role = request.data.get("role")
-        if role not in RealmMembership.Role.values:
-            raise ValidationError({"role": "Choose admin or member."})
-        return Response(MemberSerializer(services.set_role(target, role)).data)
+        entered = MemberSerializer(target, data=request.data)
+        entered.is_valid(raise_exception=True)
+        target = services.set_role(target, entered.validated_data["role"])
+        return Response(MemberSerializer(target).data)
 
     # --- invitations a realm sent -----------------------------------------------------------
 
@@ -160,7 +157,8 @@ class RealmViewSet(viewsets.ViewSet):
     @action(detail=True, methods=["delete"], url_path=r"invitations/(?P<invitation_id>\d+)")
     def invitation(self, request, pk=None, invitation_id=None):
         self._admin(pk)
-        get_object_or_404(RealmInvitation, realm_id=pk, pk=invitation_id, status=Pending).delete()
+        pending = RealmInvitation.objects.pending()
+        get_object_or_404(pending, realm_id=pk, pk=invitation_id).delete()
         return Response(status=status.HTTP_204_NO_CONTENT)
 
     # --- answering an invitation, by its link's token -----------------------------------------

@@ -14,7 +14,7 @@ def setup(realm):
     unit_b = RentalUnit.objects.create(realm=realm, name="B")
     bank = PaymentMethod.objects.create(realm=realm, name="Bank", opening_balance=Decimal("1000"))
     wife = Beneficiary.objects.create(realm=realm, name="Wife")
-    maintenance = Tag.objects.get(name="maintenance")
+    maintenance = Tag.objects.across_realms().get(name="maintenance")
 
     def tx(kind, amount, day, unit=None, **kw):
         return Transaction.objects.create(
@@ -40,7 +40,7 @@ def test_at_0001_01_signed_out_requests_are_refused(realm):
 
 
 def test_at_0001_07_the_maintenance_tag_is_always_there(api):
-    tag = Tag.objects.get(name="maintenance")
+    tag = Tag.objects.across_realms().get(name="maintenance")
     assert tag.is_system
     assert api.delete(f"/api/tags/{tag.id}/").status_code == 400
     assert api.patch(f"/api/tags/{tag.id}/", {"color": "red"}).status_code == 200
@@ -202,7 +202,7 @@ def test_at_0005_06_changing_kind_keeps_the_fields_consistent(api, setup, saving
     assert res.status_code == 200, res.json()
     assert res.json()["transfer_to"] is None
 
-    fix = Transaction.objects.get(kind="expense", amount=Decimal("200"))
+    fix = Transaction.objects.across_realms().get(kind="expense", amount=Decimal("200"))
     res = api.patch(
         f"/api/transactions/{fix.id}/",
         {"kind": "transfer", "transfer_to": savings.id},
@@ -239,3 +239,24 @@ def test_at_0005_09_the_database_refuses_a_malformed_transfer(setup, savings, re
     ):
         with pytest.raises(IntegrityError), transaction.atomic():
             Transaction.objects.create(realm=realm, **common, **bad)
+
+
+@pytest.mark.parametrize("name", ["payment_method", "beneficiary", "tag", "unit"])
+@pytest.mark.parametrize("value", ["abc", "1.5", "²"])
+def test_a_filter_that_is_not_an_id_is_refused(api, name, value):
+    res = api.get("/api/transactions/", {name: value})
+    assert res.status_code == 400
+    assert name in res.json()
+
+
+def test_a_system_tag_stays(api, setup):
+    res = api.delete(f"/api/tags/{setup['tag'].id}/")
+    assert res.status_code == 400
+    assert res.json()["detail"] == '"maintenance" is a system tag.'
+
+
+@pytest.mark.parametrize("value", ["abc", "0", "-1"])
+@pytest.mark.parametrize("name", ["payment_method", "beneficiary", "tag", "unit"])
+def test_a_bad_id_in_a_filter_is_refused(api, name, value):
+    """Rather than ignored, which would list everything."""
+    assert api.get("/api/transactions/", {name: value}).status_code == 400

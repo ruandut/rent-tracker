@@ -7,7 +7,7 @@ from apps.realms.access import RealmScopedViewSet
 from .delivery import DeliveryError
 from .models import DeliverySettings, SummarySchedule
 from .serializers import DeliverySettingsSerializer, SummaryScheduleSerializer
-from .services import reschedule, send_summary
+from .services import send_summary
 
 
 class SummaryScheduleViewSet(RealmScopedViewSet):
@@ -15,15 +15,10 @@ class SummaryScheduleViewSet(RealmScopedViewSet):
     serializer_class = SummaryScheduleSerializer
 
     def perform_create(self, serializer):
-        self._save(serializer)
+        serializer.save().reschedule()
 
     def perform_update(self, serializer):
-        self._save(serializer)
-
-    def _save(self, serializer):
-        schedule = serializer.save()
-        reschedule(schedule)
-        schedule.save(update_fields=["next_run_at", "is_enabled"])
+        serializer.save().reschedule()
 
     @action(detail=True, methods=["post"])
     def test(self, request, pk=None):

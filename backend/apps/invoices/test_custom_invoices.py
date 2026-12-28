@@ -8,6 +8,7 @@ import pytest
 from django.core import mail
 from django.utils import timezone
 
+from apps.invoices.lines import custom_line
 from apps.invoices.models import InvoiceTemplate, RentSchedule
 from apps.invoices.services import make_rent_invoice
 from apps.invoices.test_invoice_pdf import PAYMENT, pdf_text
@@ -119,6 +120,26 @@ def test_at_0017_03_quantities_and_vat_add_up_on_the_server(api, unit):
     [saved] = made["lines"]
     assert (saved["amount_excl"], saved["vat"], saved["total"]) == ("300.00", "45.00", "345.00")
     assert (saved["quantity"], saved["unit_price"], saved["vat_rate"]) == ("3", "100.00", 15)
+
+
+@pytest.mark.parametrize(
+    ("quantity", "price", "vat", "total"),
+    [
+        ("3", "100.00", 15, "345.00"),
+        ("1", "0.10", 15, "0.12"),
+        ("1.005", "1.00", 0, "1.01"),
+        ("0.333", "19.99", 15, "7.66"),
+        ("2.5", "0.01", 0, "0.03"),
+        ("1.115", "100", 0, "111.50"),
+        ("1", "-0.10", 15, "-0.12"),
+        ("1.005", "-1.00", 0, "-1.01"),
+        ("1000", "99999.99", 15, "114999988.50"),
+    ],
+)
+def test_line_sums(quantity, price, vat, total):
+    """The same cases as frontend/src/lib/money.test.ts, so the total shown while typing is the
+    one saved."""
+    assert custom_line("Work", Decimal(quantity), Decimal(price), vat)["total"] == total
 
 
 def test_at_0017_04_an_invoice_for_someone_who_isnt_a_unit(api, mail_set_up):

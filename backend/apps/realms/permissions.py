@@ -30,9 +30,7 @@ def membership_for(user, realm_id) -> RealmMembership | None:
         realm_id = int(realm_id)
     except TypeError, ValueError:
         return None
-    return (
-        RealmMembership.objects.select_related("realm").filter(user=user, realm_id=realm_id).first()
-    )
+    return RealmMembership.objects.of(user).filter(realm_id=realm_id).first()
 
 
 def default_membership(user) -> RealmMembership | None:
@@ -40,13 +38,10 @@ def default_membership(user) -> RealmMembership | None:
     profile = Profile.of(user)
     if profile.focused_realm_id and (membership := membership_for(user, profile.focused_realm_id)):
         return membership
-    membership = (
-        RealmMembership.objects.select_related("realm").filter(user=user).order_by("id").first()
-    )
+    membership = RealmMembership.objects.of(user).first()
     realm = membership.realm if membership else None
     if profile.focused_realm != realm:
-        profile.focused_realm = realm
-        profile.save(update_fields=["focused_realm"])
+        profile.focus(realm)
     return membership
 
 

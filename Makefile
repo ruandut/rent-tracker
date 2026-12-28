@@ -48,6 +48,7 @@ web:           ## Vite+ dev server on :5174
 
 test:
 	cd backend && uv run pytest -q
+	cd frontend && $(VP) test run
 
 check:
 	cd backend && uv run ruff check . && uv run ruff format --check .

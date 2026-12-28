@@ -1,10 +1,11 @@
+import { useMaintenance } from "@/stores/maintenance";
+
 /**
  * Maintenance mode. While the database is rolled back to a backup (Django admin, Database
  * backups), every API request answers 503 with {"code": "maintenance"}. Each response the app
  * gets is reported here; the first such one puts the app on its maintenance page, which asks the
  * server again every few seconds and reloads the app once it answers: the data changed under it.
  */
-import { useMaintenance } from "@/stores/maintenance";
 
 type MaintenanceBody = { code?: string; detail?: string } | null;
 
