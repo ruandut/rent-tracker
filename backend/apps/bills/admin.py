@@ -1,6 +1,9 @@
 from django.contrib import admin
 
+from apps.realms.admin import TenantAdmin
+
 from .models import Bill, BillLine, BillPayment, BillTemplate, BillUnit, Meter
+from .services import delete_bill
 
 
 class BillUnitInline(admin.TabularInline):
@@ -23,9 +26,12 @@ class MeterAdmin(admin.ModelAdmin):
 
 
 @admin.register(Bill)
-class BillAdmin(admin.ModelAdmin):
+class BillAdmin(TenantAdmin):
     list_display = ["period", "account_number", "invoice_number", "stated_total", "settled_on"]
     inlines = [BillUnitInline]
+
+    def delete_model(self, request, obj):
+        delete_bill(obj)
 
 
 @admin.register(BillPayment)

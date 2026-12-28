@@ -6,4 +6,4 @@ class InvoicesConfig(AppConfig):
     label = "invoices"
 
     def ready(self):
-        from . import services  # noqa: F401  (connects the bill receivers)
+        from . import services  # noqa: F401  (connects its receivers)

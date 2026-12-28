@@ -7,8 +7,9 @@ import pytest
 from django.utils import timezone
 
 from apps.bills.models import Bill, BillPayment, BillTemplate
+from apps.bills.services import delete_bill
+from apps.core.errors import UserFacingError
 from apps.ledger.models import PaymentMethod, RentalUnit, Transaction
-from apps.realms.services import delete_realm
 
 
 @pytest.fixture
@@ -210,9 +211,17 @@ def test_at_0019_11_a_bill_with_payments_or_marked_settled_stays(api, bill, pay)
     assert api.delete(url).status_code == 204
 
 
+def test_a_bill_is_read_again_before_it_is_deleted(api, bill, pay):
+    """The one in hand may be from before a payment was linked."""
+    before = Bill.objects.prefetch_related("payments").get(pk=bill["id"])
+    link(api, bill, pay("3200"))
+    with pytest.raises(UserFacingError, match="Unlink them before deleting it"):
+        delete_bill(before)
+
+
 def test_a_realm_with_linked_payments_can_be_deleted(api, bill, pay, realm):
     link(api, bill, pay("3200"))
-    delete_realm(realm)
+    realm.delete()
     assert not BillPayment.objects.exists()
 
 

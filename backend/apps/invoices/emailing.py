@@ -45,20 +45,14 @@ def email_invoice(invoice: Invoice, to: str = "") -> str:
                 f"{invoice.rental_unit.name} has no tenant email. Add one on the Units page."
             )
         settings = DeliverySettings.load(invoice.realm)
-        template = InvoiceTemplate.for_invoice(invoice)
+        template = InvoiceTemplate.objects.for_invoice(invoice)
         sender = template.from_name or "Rent Tracker"
         send_email(
             settings,
             to,
             f"Invoice {invoice.number} from {sender}",
             _body(invoice, template),
-            attachments=[
-                (
-                    f"Invoice {invoice.number} {invoice.party}.pdf",
-                    render_invoice(invoice, template),
-                    "application/pdf",
-                )
-            ],
+            attachments=[(invoice.filename, render_invoice(invoice, template), "application/pdf")],
             # A copy to the sender, as a record of what went out.
             bcc=[settings.from_email] if settings.from_email and settings.from_email != to else [],
             reply_to=[template.email] if template.email else [],

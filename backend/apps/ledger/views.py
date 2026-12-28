@@ -1,7 +1,7 @@
 from datetime import date
 
 from django.db.models import Count, F, OuterRef, Q, Subquery, Sum
-from django.db.models.deletion import ProtectedError
+from django.db.models.deletion import RestrictedError
 from django.db.models.functions import Coalesce, TruncMonth
 from rest_framework.decorators import api_view
 from rest_framework.exceptions import ValidationError
@@ -51,25 +51,25 @@ def active_accounts(realm):
     return PaymentMethod.objects.filter(realm=realm, is_active=True).annotate(balance=_balance())
 
 
-class ProtectedDestroyMixin:
-    protected_message = "This is still used by transactions."
+class RestrictedDestroyMixin:
+    restricted_message = "This is still used by transactions."
 
     def perform_destroy(self, instance):
         try:
             instance.delete()
-        except ProtectedError as exc:
-            raise ValidationError({"detail": self.protected_message}) from exc
+        except RestrictedError as exc:
+            raise ValidationError({"detail": self.restricted_message}) from exc
 
 
 # NB: Django drops Meta.ordering from aggregated (GROUP BY) queries, so every annotated
 # queryset below orders explicitly.
 
 
-class RentalUnitViewSet(ProtectedDestroyMixin, RealmScopedViewSet):
+class RentalUnitViewSet(RestrictedDestroyMixin, RealmScopedViewSet):
     """Units with income/expense totals inside the active date range."""
 
     serializer_class = RentalUnitSerializer
-    protected_message = "This unit has municipal bills. Mark it inactive instead."
+    restricted_message = "This unit has municipal bills. Mark it inactive instead."
 
     def get_queryset(self):
         f = RangeFilter.from_request(self.request)
@@ -81,11 +81,11 @@ class RentalUnitViewSet(ProtectedDestroyMixin, RealmScopedViewSet):
         return qs.filter(id=f.unit) if f.unit and self.action == "list" else qs
 
 
-class PaymentMethodViewSet(ProtectedDestroyMixin, RealmScopedViewSet):
+class PaymentMethodViewSet(RestrictedDestroyMixin, RealmScopedViewSet):
     """Cards/accounts. `balance` is all-time; the in/out and transfer totals respect the filters."""
 
     serializer_class = PaymentMethodSerializer
-    protected_message = "This payment method has transactions. Mark it inactive instead."
+    restricted_message = "This payment method has transactions. Mark it inactive instead."
 
     def get_queryset(self):
         f = RangeFilter.from_request(self.request)

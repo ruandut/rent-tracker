@@ -1,95 +1,20 @@
-"""Invoices: from a logged bill (one per rental unit's share, and one for the owner's), and
-monthly rent invoices from a unit's rent schedule.
-
-A share's lines are copied into its invoice, so the invoice keeps saying what it said when it
-was issued. Saving the bill updates unpaid invoices; a paid one can't change until it's marked
-unpaid again (services.py). A unit whose schedule combines municipal charges gets its share on
-its next rent invoice instead (rent.py), tracked by a CombinedShare.
-"""
-
 from __future__ import annotations
 
-import calendar
-from datetime import date, timedelta
+from datetime import date
 from decimal import Decimal
 
-from django.core.validators import MaxValueValidator
 from django.db import models
 
 from apps.bills.models import Bill
+from apps.core.errors import UserFacingError
 from apps.ledger.models import RentalUnit, Transaction
-from apps.realms.models import Realm, TenantModel
+from apps.realms.models import TenantModel
+
+from ..lines import bill_lines, custom_line, rent_line, totals
+from ..querysets import CombinedShareQuerySet, InvoiceQuerySet
+from .rent import RentSchedule
 
 ZERO = Decimal("0.00")
-
-
-def month_start(value: date) -> date:
-    return value.replace(day=1)
-
-
-def next_month(period: date) -> date:
-    return (period.replace(day=28) + timedelta(days=4)).replace(day=1)
-
-
-class RentSchedule(TenantModel):
-    """A unit's monthly rent, invoiced on a chosen day of each month."""
-
-    LAST_DAY = 0
-
-    rental_unit = models.OneToOneField(
-        RentalUnit, on_delete=models.PROTECT, related_name="rent_schedule"
-    )
-    amount = models.DecimalField(max_digits=12, decimal_places=2)
-    # The invoice line, printed with the month: "Rent, December 2026".
-    description = models.CharField(max_length=100, default="Rent")
-    # 1-28, or 0 for the month's last day.
-    issue_day = models.PositiveSmallIntegerField(default=1, validators=[MaxValueValidator(28)])
-    due_days = models.PositiveSmallIntegerField(default=7, validators=[MaxValueValidator(120)])
-    starts_on = models.DateField()
-    ends_on = models.DateField(null=True, blank=True)
-    # On: the unit's municipal share waits for its next rent invoice instead of its own.
-    combine_municipal = models.BooleanField(default=False)
-    email_automatically = models.BooleanField(default=False)
-    is_enabled = models.BooleanField(default=True)
-    # The last month invoiced, so deleting an invoice doesn't make the worker issue it again.
-    last_period = models.DateField(null=True, blank=True)
-    created_at = models.DateTimeField(auto_now_add=True)
-
-    class Meta:
-        ordering = ["rental_unit__name"]
-
-    def __str__(self):
-        return f"{self.rental_unit} rent"
-
-    def issue_date(self, period: date) -> date:
-        last = calendar.monthrange(period.year, period.month)[1]
-        return period.replace(day=last if self.issue_day == self.LAST_DAY else self.issue_day)
-
-    def covers(self, period: date) -> bool:
-        if period < month_start(self.starts_on):
-            return False
-        return self.ends_on is None or period <= month_start(self.ends_on)
-
-    def is_due(self, period: date, today: date) -> bool:
-        """Whether this month's invoice should exist by today."""
-        return (
-            self.is_enabled
-            and self.covers(period)
-            and today >= self.issue_date(period)
-            and (self.last_period is None or self.last_period < period)
-        )
-
-    def next_issue_date(self, today: date) -> date | None:
-        """When the next invoice will be made: today if this month's is due and not made yet."""
-        if not self.is_enabled:
-            return None
-        period = month_start(today)
-        if self.last_period is not None and self.last_period >= period:
-            period = next_month(period)
-        period = max(period, month_start(self.starts_on))
-        if not self.covers(period):
-            return None
-        return max(self.issue_date(period), today)
 
 
 class Invoice(TenantModel):
@@ -108,7 +33,7 @@ class Invoice(TenantModel):
     )
     # Empty = the owner's invoice, or a hand-made one for someone who isn't a unit (party_*).
     rental_unit = models.ForeignKey(
-        RentalUnit, on_delete=models.PROTECT, null=True, blank=True, related_name="invoices"
+        RentalUnit, on_delete=models.RESTRICT, null=True, blank=True, related_name="invoices"
     )
     # Hand-made invoices (0017): the template chosen for it, and who it's for when not a unit.
     template = models.ForeignKey(
@@ -129,7 +54,7 @@ class Invoice(TenantModel):
     amount_excl = models.DecimalField(max_digits=12, decimal_places=2, default=ZERO)
     vat = models.DecimalField(max_digits=12, decimal_places=2, default=ZERO)
     total = models.DecimalField(max_digits=12, decimal_places=2, default=ZERO)
-    # The share's lines as issued; see services.snapshot.
+    # As issued (lines.py). A rent invoice's first line is the rent, before any municipal ones.
     lines = models.JSONField(default=list)
     paid_on = models.DateField(null=True, blank=True)
     # The payment, when it's in the ledger.
@@ -143,6 +68,8 @@ class Invoice(TenantModel):
     email_error = models.TextField(blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
+
+    objects = InvoiceQuerySet.as_manager()
 
     class Meta:
         ordering = ["-period", "number"]
@@ -227,6 +154,87 @@ class Invoice(TenantModel):
             return f"{self.period:%B %Y} rent and municipal charges"
         return f"{self.period:%B %Y} rent"
 
+    @property
+    def filename(self) -> str:
+        return f"Invoice {self.number} {self.party}.pdf"
+
+    # --- being paid ------------------------------------------------------------------------
+
+    def mark_paid(self, paid_on: date, **payment) -> None:
+        """Records the payment, or corrects it: `transaction` and `notes` are optional."""
+        for name, value in {"paid_on": paid_on, **payment}.items():
+            setattr(self, name, value)
+        self.save(update_fields=["paid_on", *payment, "updated_at"])
+
+    def mark_unpaid(self) -> None:
+        self.paid_on = self.transaction = None
+        self.save(update_fields=["paid_on", "transaction", "updated_at"])
+
+    def _refuse_if_paid(self, change: str) -> None:
+        """What someone paid stays as it was when they paid it."""
+        if self.is_paid:
+            raise UserFacingError(
+                f"{self.party}'s invoice {self.number} is marked paid, and this would {change} "
+                "it. Mark it unpaid first."
+            )
+
+    # --- changing it, which only an unpaid one allows --------------------------------------
+
+    def set_lines(self, lines: list[dict]) -> None:
+        """Its lines, and the amounts they add up to. Doesn't save."""
+        self.lines = lines
+        for name, amount in totals(lines).items():
+            setattr(self, name, amount)
+
+    def update_to(self, lines: list[dict], **fields) -> None:
+        """What its bill or rent says now. A paid one is left alone if that's what it says too."""
+        if self.is_paid and self.lines == lines:
+            return
+        self._refuse_if_paid("change")
+        self.set_lines(lines)
+        for name, value in fields.items():
+            setattr(self, name, value)
+        self.save()
+
+    def update_charges(self) -> None:
+        """Brings the municipal charges on a rent invoice in line with their bills."""
+        charges = [
+            line for share in self.combined_shares.select_related("bill") for line in share.lines()
+        ]
+        self.update_to([self.lines[0], *charges])
+
+    def edit_rent(self, **changes) -> None:
+        """Changes the rent's `amount` or `description`, the `due_on` or the `notes`. Municipal
+        charges on it change only through their bill."""
+        self._refuse_if_paid("change")
+        rent, *charges = self.lines
+        amount = changes.pop("amount", Decimal(rent["total"]))
+        month = f", {self.period:%B %Y}"
+        description = changes.pop("description", rent["description"].removesuffix(month))
+        self.update_to([rent_line(description, self.period, amount), *charges], **changes)
+
+    def edit_custom(self, **changes) -> None:
+        """Changes a hand-made invoice. `lines` are as entered; another month takes a new number."""
+        self._refuse_if_paid("change")
+        if "lines" in changes:
+            self.set_lines([custom_line(**line) for line in changes.pop("lines")])
+        if changes.get("period", self.period) != self.period:
+            invoices = Invoice.objects.in_realm(self.realm_id)
+            changes["number"] = invoices.next_number(changes["period"])
+        for name, value in changes.items():
+            setattr(self, name, value)
+        if self.rental_unit_id:
+            self.party_name = self.party_email = self.party_address = ""
+        self.save()
+
+    def delete(self, *args, **kwargs):
+        """Refused once it's paid. Municipal charges on it wait for the unit's next rent invoice.
+
+        Deleting its whole realm doesn't come through here, so that still works.
+        """
+        self._refuse_if_paid("remove")
+        return super().delete(*args, **kwargs)
+
 
 class CombinedShare(TenantModel):
     """A unit's share of a bill that goes on its rent invoice instead of an invoice of its own.
@@ -237,12 +245,14 @@ class CombinedShare(TenantModel):
 
     bill = models.ForeignKey(Bill, on_delete=models.CASCADE, related_name="combined_shares")
     rental_unit = models.ForeignKey(
-        RentalUnit, on_delete=models.PROTECT, related_name="combined_shares"
+        RentalUnit, on_delete=models.RESTRICT, related_name="combined_shares"
     )
     invoice = models.ForeignKey(
         Invoice, on_delete=models.SET_NULL, null=True, blank=True, related_name="combined_shares"
     )
     created_at = models.DateTimeField(auto_now_add=True)
+
+    objects = CombinedShareQuerySet.as_manager()
 
     class Meta:
         ordering = ["bill__period", "id"]
@@ -255,64 +265,12 @@ class CombinedShare(TenantModel):
     def __str__(self):
         return f"{self.rental_unit} on {self.bill}"
 
-
-class InvoiceTemplate(TenantModel):
-    """What a unit's invoices say about who they're from and where to pay.
-
-    Each realm has a default template, used for units no other template names and for the
-    owner's invoice. A unit is on at most one template.
-    """
-
-    name = models.CharField(max_length=100)
-    is_default = models.BooleanField(default=False)
-    rental_units = models.ManyToManyField(RentalUnit, blank=True, related_name="invoice_templates")
-    from_name = models.CharField("invoices from", max_length=150, blank=True)
-    from_address = models.TextField(blank=True)
-    email = models.EmailField(blank=True)
-    phone = models.CharField(max_length=50, blank=True)
-    bank_name = models.CharField(max_length=100, blank=True)
-    account_holder = models.CharField(max_length=150, blank=True)
-    account_number = models.CharField(max_length=50, blank=True)
-    branch_code = models.CharField(max_length=20, blank=True)
-    account_type = models.CharField(max_length=50, blank=True)
-    # Printed under the payment details, e.g. "Send proof of payment to …".
-    footer = models.TextField(blank=True)
-    created_at = models.DateTimeField(auto_now_add=True)
-
-    class Meta:
-        ordering = ["-is_default", "name"]
-        constraints = [
-            models.UniqueConstraint(
-                fields=["realm", "name"], name="invoice_template_name_unique_in_realm"
-            ),
-            models.UniqueConstraint(
-                fields=["realm"],
-                condition=models.Q(is_default=True),
-                name="one_default_invoice_template_per_realm",
-            ),
-        ]
-
-    def __str__(self):
-        return self.name
-
-    @property
-    def has_payment_details(self) -> bool:
-        return bool(self.bank_name and self.account_number)
-
-    @classmethod
-    def default_for(cls, realm: Realm) -> InvoiceTemplate:
-        template = cls.objects.filter(realm=realm, is_default=True).first()
-        return template or cls.objects.create(realm=realm, name="Default", is_default=True)
-
-    @classmethod
-    def for_invoice(cls, invoice: Invoice) -> InvoiceTemplate:
-        """The template chosen for it, else the unit's, else the realm's default."""
-        if invoice.template_id:
-            return invoice.template
-        if invoice.rental_unit_id:
-            mine = cls.objects.filter(
-                realm_id=invoice.realm_id, rental_units=invoice.rental_unit_id
-            ).first()
-            if mine:
-                return mine
-        return cls.default_for(invoice.realm)
+    def lines(self) -> list[dict]:
+        """What the bill charges the unit now, each line marked with the bill it's from."""
+        share = self.bill.units.filter(rental_unit=self.rental_unit_id).first()
+        origin = {
+            "bill": self.bill_id,
+            "bill_period": self.bill.period.isoformat(),
+            "group": f"Municipal charges, {self.bill.period:%B %Y}",
+        }
+        return [{**line, **origin} for line in bill_lines(share)] if share else []

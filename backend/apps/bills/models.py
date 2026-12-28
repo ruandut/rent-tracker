@@ -162,9 +162,9 @@ class BillUnit(models.Model):
     """
 
     bill = models.ForeignKey(Bill, on_delete=models.CASCADE, related_name="units")
-    # Protected: a unit's billing history shouldn't vanish with the unit. Empty = the owner.
+    # Restricted: a unit's billing history shouldn't vanish with the unit. Empty = the owner.
     rental_unit = models.ForeignKey(
-        RentalUnit, on_delete=models.PROTECT, null=True, blank=True, related_name="bill_shares"
+        RentalUnit, on_delete=models.RESTRICT, null=True, blank=True, related_name="bill_shares"
     )
     position = models.PositiveSmallIntegerField(default=0)
 

@@ -31,7 +31,7 @@ the PDF by hand. Asked for on 2026-12-05.
 
 | Field | Notes |
 |---|---|
-| `rental_unit` | FK, PROTECT |
+| `rental_unit` | FK, RESTRICT |
 | `amount` | Rent per month, incl. anything else; no VAT (residential rent is exempt) |
 | `description` | The invoice line, default "Rent" → printed as "Rent, December 2026" |
 | `issue_day` | 1–28, or 0 = the last day of the month |
@@ -299,11 +299,11 @@ Built as designed, with the three scenarios 21–23 added while building: they p
 approved answers (straight away after the day; deleting keeps things as they are) that the
 first draft described but had no scenario for.
 
-- **Code:** `apps/invoices/models.py` (`RentSchedule`, `CombinedShare`, the invoice's `kind`,
-  `rent_schedule` and email fields), `rent.py` (making rent invoices, sending a waiting share
-  out, switching combining off), `services.py` (bills route a unit's share to a waiting
-  `CombinedShare` when its rent combines charges; `update_rent_invoice` keeps a rent invoice's
-  municipal lines in step and refuses over a paid one), `emailing.py`, `tasks.py`
+- **Code:** `apps/invoices/models/` (`RentSchedule`; `CombinedShare`; the invoice's `kind`,
+  `rent_schedule` and email fields; `Invoice.update_charges` keeps a rent invoice's municipal
+  lines in step and refuses over a paid one), `services.py` (making rent invoices, sending a
+  waiting share out, switching combining off; bills route a unit's share to a waiting
+  `CombinedShare` when its rent combines charges), `emailing.py`, `tasks.py`
   (`make-due-rent-invoices`, hourly), migration `invoices.0003_rent_invoices`.
   `apps/notifications/delivery.send_email` gained attachments, BCC and Reply-To.
   Frontend: `src/components/rent-dialog.tsx` (opened from a Rent column on the Units page),
@@ -337,10 +337,10 @@ first draft described but had no scenario for.
   caption.
 
 ### Past months (2026-12-06)
-- **Code:** `apps/invoices/rent.py` (`past_months`, `invoice_past_month`; the worker and the
-  hand-made invoice share `_create`), the `invoice-month` action on `RentScheduleViewSet`, and
-  `past_months` on `RentScheduleSerializer`. Frontend: `PastMonth` in
-  `src/components/rent-dialog.tsx`.
+- **Code:** `RentSchedule.past_months` and `check_past_month`, `invoice_past_month` in
+  `apps/invoices/services.py` (it and the worker share `InvoiceQuerySet.issue_rent`), the
+  `invoice-month` action on `RentScheduleViewSet`, and `past_months` on `RentScheduleSerializer`.
+  Frontend: `PastMonth` in `src/components/rent-dialog.tsx`.
 - **Why rent alone:** waiting municipal shares belong on the next scheduled invoice, so an old
   month's invoice doesn't pull in bills from later months.
 - **Tests:** `test_at_0016_24` to `_26`; `test_at_0016_13_…` also checks another realm's rent
@@ -352,7 +352,7 @@ first draft described but had no scenario for.
 - **Not tested:** nothing new beyond the above; there's no worker or email change.
 
 ### One broken rent (2026-12-24)
-- **Code:** `make_due_rent_invoices` in `apps/invoices/rent.py` catches and logs each rent's
+- **Code:** `make_due_rent_invoices` in `apps/invoices/services.py` catches and logs each rent's
   failure, and reports `failed` beside `made`.
 - **Tests:** `test_at_0016_27`, with a total too big to store in another realm. **Not tested:**
   a real worker.

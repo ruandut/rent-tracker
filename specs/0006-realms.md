@@ -108,7 +108,8 @@ shared with chosen people, and nobody seeing a realm they aren't in.
 
 ### AT-0006-16 — Deleting needs the name and removes everything
 - When an admin deletes the realm, typing its name
-- Then the realm and all its data are gone, other realms are untouched, and it's nobody's focus
+- Then the realm and all its data are gone, paid invoices and settled bills included, other realms
+  are untouched, and it's nobody's focus
 - And a wrong name, or a member trying, is refused
 
 ### AT-0006-17 — Only admins invite
@@ -264,3 +265,12 @@ shared with chosen people, and nobody seeing a realm they aren't in.
   test answers one invitation twice, from two copies loaded before either was answered).
 - **Checked:** the upgrade migration on a copy of the dev database. **Not tested:** that
   migration on the NAS's own data before it ran there.
+- **Deleting a realm (2026-12-27)** failed once a unit had a rent or a hand-made invoice, or once
+  a bill's invoice was marked paid. The links that keep units and accounts in use are now
+  `RESTRICT` instead of `PROTECT`, which lets a whole realm go, and the paid-invoice rule moved
+  out of a `pre_delete` receiver (0013). The three `restrict_deletes` migrations change nothing in
+  the database. AT-0006-16's realm now has a row of every model that belongs to realms, and the
+  test fails when a new model is missing from it (`theirs` in `apps/realms/conftest.py`).
+- **The strict queryset (2026-12-27):** `apps/realms/querysets.py`. Rows that belong to a realm
+  can't be listed, counted, changed or deleted without saying which one, so a forgotten filter is
+  an error instead of a leak. The invoice models use it so far.

@@ -216,11 +216,11 @@ def test_at_0013_11_a_bill_with_a_paid_invoice_stays(api, bill):
     assert "Owner's invoice 2026-11-03 is marked paid" in res.json()["detail"]
     api.post(f"{URL}{owner['id']}/unpay/")
     assert api.delete(f"/api/bills/{bill['id']}/").status_code == 204
-    assert not Invoice.objects.exists()
+    assert not Invoice.objects.across_realms().exists()
 
 
 def test_at_0013_12_older_bills_can_have_invoices_made(api, bill):
-    Invoice.objects.all().delete()
+    Invoice.objects.across_realms().delete()
     res = api.post(f"/api/bills/{bill['id']}/invoices/")
     assert res.status_code == 201, res.json()
     assert [r["number"] for r in res.json()] == ["2026-11-01", "2026-11-02", "2026-11-03"]
@@ -249,4 +249,4 @@ def test_at_0013_13_invoices_change_only_through_their_bill(api, bill, method):
     path = URL if method == "post" else f"{URL}{invoice['id']}/"
     res = getattr(api, method)(path, {"total": "1.00"}, format="json")
     assert res.status_code == 405
-    assert Invoice.objects.get(pk=invoice["id"]).total == Decimal("627.82")
+    assert api.get(f"{URL}{invoice['id']}/").json()["total"] == 627.82

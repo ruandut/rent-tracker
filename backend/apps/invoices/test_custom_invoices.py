@@ -8,8 +8,8 @@ import pytest
 from django.core import mail
 from django.utils import timezone
 
-from apps.invoices.models import Invoice, InvoiceTemplate, RentSchedule
-from apps.invoices.rent import make_rent_invoice
+from apps.invoices.models import InvoiceTemplate, RentSchedule
+from apps.invoices.services import make_rent_invoice
 from apps.invoices.test_invoice_pdf import PAYMENT, pdf_text
 from apps.invoices.test_invoices import bill_body
 from apps.ledger.models import RentalUnit
@@ -43,7 +43,7 @@ def unit(units):
 
 @pytest.fixture
 def oak_street(realm):
-    InvoiceTemplate.default_for(realm)  # Unit 24 is on the default
+    InvoiceTemplate.objects.default_for(realm)  # Unit 24 is on the default
     return InvoiceTemplate.objects.create(
         realm=realm, name="Oak Street", **{**PAYMENT, "from_name": "Oak Street Rentals"}
     )
@@ -149,7 +149,7 @@ def test_at_0017_05_edit_or_delete_it_while_unpaid(api, unit):
     assert "R 400.00" in text and "Call-out" not in text
 
     assert api.delete(f"{URL}{made['id']}/").status_code == 204
-    assert not Invoice.objects.filter(pk=made["id"]).exists()
+    assert not unit.invoices.exists()
 
 
 def test_at_0017_06_mark_unpaid_from_the_invoices_page(api, units, unit):
@@ -161,7 +161,7 @@ def test_at_0017_06_mark_unpaid_from_the_invoices_page(api, units, unit):
         issue_day=1,
         starts_on=date(2026, 12, 1),
     )
-    make_rent_invoice(rent.id)
+    make_rent_invoice(rent)
     make(api, rental_unit=unit.id)
     rows = {
         row["kind"]: row
@@ -192,20 +192,23 @@ def test_at_0017_08_a_paid_invoices_contents_stay_locked(api, unit):
         issue_day=1,
         starts_on=date(2026, 12, 1),
     )
-    rent_invoice = make_rent_invoice(rent.id)
+    rent_invoice = make_rent_invoice(rent)
     edits = {made["id"]: {"lines": [line("Other", "1.00")]}, rent_invoice.id: {"amount": "1"}}
     for invoice_id, edit in edits.items():
         pay(api, {"id": invoice_id}, "2026-12-03")
-        number = Invoice.objects.get(pk=invoice_id).number
-        refused = f"Invoice {number} is marked paid. Mark it unpaid first."
+        number = unit.invoices.get(pk=invoice_id).number
+        refused = (
+            f"Unit 24's invoice {number} is marked paid, and this would {{}} it. "
+            "Mark it unpaid first."
+        )
         res = api.patch(f"{URL}{invoice_id}/", edit, format="json")
-        assert (res.status_code, res.json()) == (400, {"detail": refused})
+        assert (res.status_code, res.json()) == (400, {"detail": refused.format("change")})
         res = api.delete(f"{URL}{invoice_id}/")
-        assert (res.status_code, res.json()) == (400, {"detail": refused})
+        assert (res.status_code, res.json()) == (400, {"detail": refused.format("remove")})
 
         assert api.post(f"{URL}{invoice_id}/unpay/").status_code == 200
         assert api.patch(f"{URL}{invoice_id}/", edit, format="json").status_code == 200
-        assert Invoice.objects.get(pk=invoice_id).total == Decimal("1.00")
+        assert unit.invoices.get(pk=invoice_id).total == Decimal("1.00")
 
 
 def test_at_0017_09_bills_and_rent_cant_be_made_by_hand(api, unit):
@@ -213,4 +216,4 @@ def test_at_0017_09_bills_and_rent_cant_be_made_by_hand(api, unit):
         body = {"kind": kind, "rental_unit": unit.id, "period": "2026-12-01", "lines": []}
         res = api.post(URL, body, format="json")
         assert res.status_code == 405, kind
-    assert not Invoice.objects.exists()
+    assert not unit.invoices.exists()
