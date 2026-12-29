@@ -25,6 +25,7 @@ import { Route as AppPaymentMethodsIndexRouteImport } from './routes/_app/paymen
 import { Route as AppRealmsIndexRouteImport } from './routes/_app/realms/index'
 import { Route as AppRealmsRealmIdRouteImport } from './routes/_app/realms/$realmId'
 import { Route as AppSecurityIndexRouteImport } from './routes/_app/security/index'
+import { Route as AppStatementTemplatesIndexRouteImport } from './routes/_app/statement-templates/index'
 import { Route as AppSummariesIndexRouteImport } from './routes/_app/summaries/index'
 import { Route as AppTagsIndexRouteImport } from './routes/_app/tags/index'
 import { Route as AppTemplatesIndexRouteImport } from './routes/_app/templates/index'
@@ -33,6 +34,7 @@ import { Route as AppTemplatesNewRouteImport } from './routes/_app/templates/new
 import { Route as AppTransactionsIndexRouteImport } from './routes/_app/transactions/index'
 import { Route as AppUnitsIndexRouteImport } from './routes/_app/units/index'
 import { Route as AppUtilitiesIndexRouteImport } from './routes/_app/utilities/index'
+import { Route as AppTransactionsImportIndexRouteImport } from './routes/_app/transactions/import/index'
 
 const AppRoute = AppRouteImport.update({
   id: '/_app',
@@ -114,6 +116,12 @@ const AppSecurityIndexRoute = AppSecurityIndexRouteImport.update({
   path: '/security/',
   getParentRoute: () => AppRoute,
 } as any)
+const AppStatementTemplatesIndexRoute =
+  AppStatementTemplatesIndexRouteImport.update({
+    id: '/statement-templates/',
+    path: '/statement-templates/',
+    getParentRoute: () => AppRoute,
+  } as any)
 const AppSummariesIndexRoute = AppSummariesIndexRouteImport.update({
   id: '/summaries/',
   path: '/summaries/',
@@ -154,6 +162,12 @@ const AppUtilitiesIndexRoute = AppUtilitiesIndexRouteImport.update({
   path: '/utilities/',
   getParentRoute: () => AppRoute,
 } as any)
+const AppTransactionsImportIndexRoute =
+  AppTransactionsImportIndexRouteImport.update({
+    id: '/transactions/import/',
+    path: '/transactions/import/',
+    getParentRoute: () => AppRoute,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof AppIndexRoute
@@ -173,12 +187,14 @@ export interface FileRoutesByFullPath {
   '/payment-methods/': typeof AppPaymentMethodsIndexRoute
   '/realms/': typeof AppRealmsIndexRoute
   '/security/': typeof AppSecurityIndexRoute
+  '/statement-templates/': typeof AppStatementTemplatesIndexRoute
   '/summaries/': typeof AppSummariesIndexRoute
   '/tags/': typeof AppTagsIndexRoute
   '/templates/': typeof AppTemplatesIndexRoute
   '/transactions/': typeof AppTransactionsIndexRoute
   '/units/': typeof AppUnitsIndexRoute
   '/utilities/': typeof AppUtilitiesIndexRoute
+  '/transactions/import/': typeof AppTransactionsImportIndexRoute
 }
 export interface FileRoutesByTo {
   '/login': typeof LoginRoute
@@ -198,12 +214,14 @@ export interface FileRoutesByTo {
   '/payment-methods': typeof AppPaymentMethodsIndexRoute
   '/realms': typeof AppRealmsIndexRoute
   '/security': typeof AppSecurityIndexRoute
+  '/statement-templates': typeof AppStatementTemplatesIndexRoute
   '/summaries': typeof AppSummariesIndexRoute
   '/tags': typeof AppTagsIndexRoute
   '/templates': typeof AppTemplatesIndexRoute
   '/transactions': typeof AppTransactionsIndexRoute
   '/units': typeof AppUnitsIndexRoute
   '/utilities': typeof AppUtilitiesIndexRoute
+  '/transactions/import': typeof AppTransactionsImportIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -225,12 +243,14 @@ export interface FileRoutesById {
   '/_app/payment-methods/': typeof AppPaymentMethodsIndexRoute
   '/_app/realms/': typeof AppRealmsIndexRoute
   '/_app/security/': typeof AppSecurityIndexRoute
+  '/_app/statement-templates/': typeof AppStatementTemplatesIndexRoute
   '/_app/summaries/': typeof AppSummariesIndexRoute
   '/_app/tags/': typeof AppTagsIndexRoute
   '/_app/templates/': typeof AppTemplatesIndexRoute
   '/_app/transactions/': typeof AppTransactionsIndexRoute
   '/_app/units/': typeof AppUnitsIndexRoute
   '/_app/utilities/': typeof AppUtilitiesIndexRoute
+  '/_app/transactions/import/': typeof AppTransactionsImportIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -252,12 +272,14 @@ export interface FileRouteTypes {
     | '/payment-methods/'
     | '/realms/'
     | '/security/'
+    | '/statement-templates/'
     | '/summaries/'
     | '/tags/'
     | '/templates/'
     | '/transactions/'
     | '/units/'
     | '/utilities/'
+    | '/transactions/import/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/login'
@@ -277,12 +299,14 @@ export interface FileRouteTypes {
     | '/payment-methods'
     | '/realms'
     | '/security'
+    | '/statement-templates'
     | '/summaries'
     | '/tags'
     | '/templates'
     | '/transactions'
     | '/units'
     | '/utilities'
+    | '/transactions/import'
   id:
     | '__root__'
     | '/_app'
@@ -303,12 +327,14 @@ export interface FileRouteTypes {
     | '/_app/payment-methods/'
     | '/_app/realms/'
     | '/_app/security/'
+    | '/_app/statement-templates/'
     | '/_app/summaries/'
     | '/_app/tags/'
     | '/_app/templates/'
     | '/_app/transactions/'
     | '/_app/units/'
     | '/_app/utilities/'
+    | '/_app/transactions/import/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -431,6 +457,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppSecurityIndexRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/statement-templates/': {
+      id: '/_app/statement-templates/'
+      path: '/statement-templates'
+      fullPath: '/statement-templates/'
+      preLoaderRoute: typeof AppStatementTemplatesIndexRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/summaries/': {
       id: '/_app/summaries/'
       path: '/summaries'
@@ -487,6 +520,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppUtilitiesIndexRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/transactions/import/': {
+      id: '/_app/transactions/import/'
+      path: '/transactions/import'
+      fullPath: '/transactions/import/'
+      preLoaderRoute: typeof AppTransactionsImportIndexRouteImport
+      parentRoute: typeof AppRoute
+    }
   }
 }
 
@@ -506,12 +546,14 @@ interface AppRouteChildren {
   AppPaymentMethodsIndexRoute: typeof AppPaymentMethodsIndexRoute
   AppRealmsIndexRoute: typeof AppRealmsIndexRoute
   AppSecurityIndexRoute: typeof AppSecurityIndexRoute
+  AppStatementTemplatesIndexRoute: typeof AppStatementTemplatesIndexRoute
   AppSummariesIndexRoute: typeof AppSummariesIndexRoute
   AppTagsIndexRoute: typeof AppTagsIndexRoute
   AppTemplatesIndexRoute: typeof AppTemplatesIndexRoute
   AppTransactionsIndexRoute: typeof AppTransactionsIndexRoute
   AppUnitsIndexRoute: typeof AppUnitsIndexRoute
   AppUtilitiesIndexRoute: typeof AppUtilitiesIndexRoute
+  AppTransactionsImportIndexRoute: typeof AppTransactionsImportIndexRoute
 }
 
 const AppRouteChildren: AppRouteChildren = {
@@ -530,12 +572,14 @@ const AppRouteChildren: AppRouteChildren = {
   AppPaymentMethodsIndexRoute: AppPaymentMethodsIndexRoute,
   AppRealmsIndexRoute: AppRealmsIndexRoute,
   AppSecurityIndexRoute: AppSecurityIndexRoute,
+  AppStatementTemplatesIndexRoute: AppStatementTemplatesIndexRoute,
   AppSummariesIndexRoute: AppSummariesIndexRoute,
   AppTagsIndexRoute: AppTagsIndexRoute,
   AppTemplatesIndexRoute: AppTemplatesIndexRoute,
   AppTransactionsIndexRoute: AppTransactionsIndexRoute,
   AppUnitsIndexRoute: AppUnitsIndexRoute,
   AppUtilitiesIndexRoute: AppUtilitiesIndexRoute,
+  AppTransactionsImportIndexRoute: AppTransactionsImportIndexRoute,
 }
 
 const AppRouteWithChildren = AppRoute._addFileChildren(AppRouteChildren)

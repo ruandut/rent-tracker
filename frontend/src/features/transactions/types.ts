@@ -17,7 +17,7 @@ export type Transaction = {
   tags: number[];
   reference: string;
   notes: string;
-  source: "manual" | "email";
+  source: "manual" | "email" | "statement";
 };
 
 export type TransactionForm = {

@@ -65,3 +65,4 @@ invoices spec written before that work.
 | [0017](0017-manual-invoices.md) | Invoices made by hand, with their own lines; paid invoices can be reopened | Done |
 | [0018](0018-session-cookies.md) | Revocable JWTs: the blacklist, and the refresh token in an HttpOnly cookie | Done |
 | [0019](0019-settle-municipal-bills.md) | Municipal bills settled by one or more ledger payments | Done |
+| [0020](0020-import-bank-statements.md) | Bank statements imported into the ledger | Done |

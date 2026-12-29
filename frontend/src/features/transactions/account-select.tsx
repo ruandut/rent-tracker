@@ -11,6 +11,7 @@ export function AccountSelect({
   value: string;
   /** The account money is moving from, when choosing where it goes. */
   exclude?: string;
+  disabled?: boolean;
   onChange: (value: string) => void;
 }) {
   const methods = useAllPaymentMethods();

@@ -289,6 +289,8 @@ and `pnpm exec vp check`. If `vite-plus` and the alias disagree, `vp` refuses to
 | Tags (`maintenance` is a system tag: renameable, not deletable) | `/tags` | `/api/tags/` |
 | Scheduled summaries by email or Telegram | `/summaries` | `/api/notifications/` |
 | Municipal bills, line by line, with the raw bill | `/bills` | `/api/bills/` |
+| Importing a bank statement PDF, after checking it | `/transactions/import` | `/api/statements/` |
+| Statement templates, one per bank layout | `/statement-templates` | `/api/statement-templates/` |
 | Realms: create, switch, members, invitations, leave, delete | `/realms` | `/api/realms/` |
 | Joining from an invitation link (there's no open sign-up) | `/register?invite=…` | `/api/auth/register/` |
 
@@ -299,7 +301,8 @@ and `pnpm exec vp check`. If `vite-plus` and the alias disagree, `vp` refuses to
   the user's last-chosen realm is used. `InRealm` is a default DRF permission, so every endpoint
   is realm-gated unless it opts out, and `RealmScopedViewSet` and `RealmScopedSerializer`
   (`apps/realms/access.py`) keep lookups, new rows and foreign keys inside the realm. A new realm
-  gets the maintenance tag and the George template through the `realm_created` signal.
+  gets the maintenance tag and the George and Standard Bank templates through the `realm_created`
+  signal.
 - **Filters:** the date range + rental unit show on the screens that use them, via `<Page filters>`,
   and carry between those screens. They live in a
   persisted Zustand store (`frontend/src/stores/filters.ts`) and go to the API as

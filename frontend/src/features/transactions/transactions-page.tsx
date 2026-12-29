@@ -1,4 +1,5 @@
-import { ArrowRightLeft, Minus, Plus } from "lucide-react";
+import { Link } from "@tanstack/react-router";
+import { ArrowRightLeft, FileUp, Minus, Plus } from "lucide-react";
 
 import { EmptyState, ListState, Page, Stat } from "@/components/page";
 import { Button } from "@/components/ui/button";
@@ -40,6 +41,11 @@ export function TransactionsPage() {
       description="Every rand in and out of the rental accounts, and moved between them."
       actions={
         <>
+          <Button variant="outline" asChild>
+            <Link to="/transactions/import">
+              <FileUp /> Import statement
+            </Link>
+          </Button>
           <Button variant="outline" onClick={() => openNew("transfer")}>
             <ArrowRightLeft /> Log transfer
           </Button>

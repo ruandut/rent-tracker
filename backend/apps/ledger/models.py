@@ -162,6 +162,7 @@ class Transaction(TenantModel):
         MANUAL = "manual", "Manual"
         # Reserved for the Hatchet email-ingestion tasks.
         EMAIL = "email", "Email"
+        STATEMENT = "statement", "Bank statement"
 
     kind = models.CharField(max_length=10, choices=Kind.choices)
     amount = models.DecimalField(max_digits=12, decimal_places=2)

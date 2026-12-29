@@ -8,20 +8,25 @@ const KIND_LABELS: Record<TransactionKind, string> = {
   transfer: "Transfer",
 };
 
+const ALL: readonly TransactionKind[] = ["income", "expense", "transfer"];
+
 export function KindPicker({
   value,
+  kinds = ALL,
   onChange,
 }: {
   value: TransactionKind;
+  /** The directions to offer. */
+  kinds?: readonly TransactionKind[];
   onChange: (kind: TransactionKind) => void;
 }) {
   return (
     <div
-      className="grid grid-cols-3 gap-1 rounded-lg bg-muted p-1"
+      className="grid auto-cols-fr grid-flow-col gap-1 rounded-lg bg-muted p-1"
       role="radiogroup"
       aria-label="Direction"
     >
-      {(["income", "expense", "transfer"] as const).map((kind) => (
+      {kinds.map((kind) => (
         <button
           key={kind}
           type="button"

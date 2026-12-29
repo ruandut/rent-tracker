@@ -4,6 +4,7 @@ import {
   Building2,
   CreditCard,
   Droplets,
+  FileSpreadsheet,
   FileText,
   Gauge,
   Landmark,
@@ -44,6 +45,7 @@ const PROPERTY: NavItem[] = [
 const SETUP: NavItem[] = [
   { to: "/templates", label: "Municipal templates", icon: LayoutTemplate },
   { to: "/invoice-templates", label: "Invoice templates", icon: FileText },
+  { to: "/statement-templates", label: "Statement templates", icon: FileSpreadsheet },
   { to: "/payment-methods", label: "Payment methods", icon: CreditCard },
   { to: "/beneficiaries", label: "Beneficiaries", icon: Users },
   { to: "/tags", label: "Tags", icon: Tags },

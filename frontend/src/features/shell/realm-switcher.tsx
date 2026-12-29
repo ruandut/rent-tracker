@@ -1,6 +1,8 @@
 import { useNavigate } from "@tanstack/react-router";
 import { Building, Check, ChevronsUpDown, Home, Plus } from "lucide-react";
+import { useState } from "react";
 
+import { ConfirmDialog } from "@/components/confirm-dialog";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -12,6 +14,7 @@ import {
 import { SidebarMenu, SidebarMenuButton, SidebarMenuItem } from "@/components/ui/sidebar";
 import { useMe, useSwitchRealm } from "@/features/realms/api";
 import { ROLES } from "@/features/realms/types";
+import { useUnsaved } from "@/stores/unsaved";
 
 import { useCloseOnMobile } from "./use-close-on-mobile";
 
@@ -22,6 +25,11 @@ export function RealmSwitcher() {
   const closeOnMobile = useCloseOnMobile();
   const navigate = useNavigate();
   const realm = me.data?.realm;
+  type Option = Parameters<typeof switchRealm.mutate>[0];
+  /** The realm chosen while the screen holds unsaved work. */
+  const [asking, setAsking] = useState<Option | null>(null);
+  const choose = (option: Option) =>
+    useUnsaved.getState().unsaved ? setAsking(option) : switchRealm.mutate(option);
 
   return (
     <SidebarMenu>
@@ -49,7 +57,7 @@ export function RealmSwitcher() {
                 disabled={switchRealm.isPending}
                 onClick={() => {
                   closeOnMobile();
-                  if (option.id !== realm?.id) switchRealm.mutate(option);
+                  if (option.id !== realm?.id) choose(option);
                 }}
               >
                 <span className="min-w-0 flex-1 truncate">{option.name}</span>
@@ -75,6 +83,18 @@ export function RealmSwitcher() {
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
+        <ConfirmDialog
+          open={asking !== null}
+          onOpenChange={(open) => !open && setAsking(null)}
+          title="Switch realm?"
+          action="Switch"
+          onConfirm={() => {
+            if (asking) switchRealm.mutate(asking);
+            setAsking(null);
+          }}
+        >
+          What's on this screen isn't saved, and you'd have to start it again.
+        </ConfirmDialog>
       </SidebarMenuItem>
     </SidebarMenu>
   );
