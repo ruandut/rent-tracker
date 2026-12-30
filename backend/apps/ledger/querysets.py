@@ -6,6 +6,7 @@ Totals over a unit's, payee's or tag's transactions take `within`, a RangeFilter
 Annotating drops Meta.ordering, so those spell it out again.
 """
 
+from datetime import timedelta
 from decimal import Decimal
 
 from django.db.models import Count, F, OuterRef, Q, Subquery, Sum
@@ -49,14 +50,14 @@ class PaymentMethodQuerySet(TenantQuerySet):
     def active(self):
         return self.filter(is_active=True)
 
-    def with_balance(self):
-        """Each account's `balance` over all time, whatever dates are being looked at."""
+    def with_balance(self, within: RangeFilter | None = None):
+        """Each account's `balance`. Over all time, unless `within` says up to when."""
         return self.annotate(
             balance=F("opening_balance")
-            + _moved(INCOME)
-            - _moved(EXPENSE)
-            - _moved(TRANSFER)
-            + _received()
+            + _moved(INCOME, within)
+            - _moved(EXPENSE, within)
+            - _moved(TRANSFER, within)
+            + _received(within)
         ).order_by("name")
 
     def with_totals(self, within: RangeFilter):
@@ -104,6 +105,16 @@ class TransactionQuerySet(TenantQuerySet):
         """Into or out of an account, transfers included."""
         return self.filter(
             Q(payment_method_id=payment_method_id) | Q(transfer_to_id=payment_method_id)
+        )
+
+    def near(self, payment_method_id: int, dates, days: int):
+        """Into or out of an account, from `days` before the first of `dates` to `days` after the
+        last; none without dates."""
+        if not dates:
+            return self.none()
+        margin = timedelta(days=days)
+        return self.through(payment_method_id).filter(
+            date__gte=min(dates) - margin, date__lte=max(dates) + margin
         )
 
     def matching(self, text: str):

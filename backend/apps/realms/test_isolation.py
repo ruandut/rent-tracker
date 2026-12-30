@@ -9,6 +9,7 @@ import pytest
 from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.core.files.uploadedfile import SimpleUploadedFile
+from rest_framework.test import APIClient
 
 from apps.bills.models import Bill, BillPayment, BillTemplate
 from apps.bills.test_pdf_reader import STATEMENT, bill_pdf
@@ -16,6 +17,17 @@ from apps.invoices.models import Invoice, RentSchedule
 from apps.ledger.models import PaymentMethod, RentalUnit, Transaction
 from apps.notifications.models import DeliverySettings
 from apps.realms.models import RealmMembership
+from apps.statements.models import StatementLine
+from apps.statements.test_statements import (
+    IMPORT,
+    NUMBER,
+    READ,
+    as_removed,
+    as_sent,
+    line,
+    read,
+    upload,
+)
 from conftest import client_for
 
 RESOURCES = [
@@ -32,6 +44,7 @@ RESOURCES = [
     "meters",
     "invoice-templates",
     "rent-schedules",
+    "statement-templates",
 ]
 
 
@@ -462,6 +475,71 @@ def test_at_0017_10_another_realm_cannot_see_or_use_hand_made_invoices(api, real
     assert api.post(f"{url}email/", {"to": "me@example.com"}, format="json").status_code == 404
     invoice.refresh_from_db()
     assert (invoice.paid_on, invoice.notes, invoice.emailed_at) == (date(2026, 10, 3), "", None)
+
+
+def test_at_0020_20_another_realm_cannot_see_or_use_statements(api, realm, mine, theirs):
+    account = PaymentMethod.objects.create(
+        realm=realm, name="Mine too", account_number=NUMBER, opening_balance=Decimal("100")
+    )
+    # Theirs has the same account number, the same entries and an imported line with a tag.
+    bank = theirs["payment-methods"]
+    bank.account_number = NUMBER
+    bank.save()
+    their_fee = Transaction.objects.create(
+        realm=theirs["realm"],
+        kind="expense",
+        amount=Decimal("7.50"),
+        date="2026-10-31",
+        payment_method=bank,
+        rental_unit=theirs["units"],
+    )
+    their_line = theirs["statement-lines"]
+    their_line.text, their_line.is_deposit = "monthly management fee", False
+    their_line.transaction = their_fee
+    their_line.save()
+
+    # Neither duplicates nor suggestions.
+    review = read(api)
+    assert review["payment_method"] == account.id
+    assert review["entries"] == []
+    assert [row["flag"] for row in review["lines"]] == [None, None, None, "transfer"]
+    assert line(review, "FEE")["draft"]["rental_unit"] is None
+
+    # Their template and account can't be read with.
+    for field, value in (
+        ("template", theirs["statement-templates"].id),
+        ("payment_method", bank.id),
+    ):
+        res = upload(api, **{field: value})
+        assert res.status_code == 400, field
+        assert field in res.json()
+
+    # Nor their account, unit, tags or entry imported with.
+    for change in ({"rental_unit": theirs["units"].id}, {"tags": [theirs["tags"].id]}):
+        body = as_sent(line(review, "rent")) | change
+        res = api.post(IMPORT, {"payment_method": account.id, "lines": [body]}, format="json")
+        assert res.status_code == 400, change
+    res = api.post(
+        IMPORT,
+        {"payment_method": bank.id, "lines": [as_sent(line(review, "rent"))]},
+        format="json",
+    )
+    assert res.status_code == 400
+    removed = as_removed(line(review, "FEE")) | {"match": their_fee.id}
+    res = api.post(IMPORT, {"payment_method": account.id, "removed": [removed]}, format="json")
+    assert res.status_code == 400
+
+    assert Transaction.objects.in_realm(theirs["realm"]).count() == 2
+    assert StatementLine.objects.in_realm(theirs["realm"]).count() == 1
+    assert StatementLine.objects.in_realm(realm).count() == 0
+    assert not Transaction.objects.in_realm(realm).exists()
+
+
+def test_statement_endpoints_need_signing_in(db):
+    client = APIClient()
+    assert client.post(READ).status_code == 401
+    assert client.post(IMPORT).status_code == 401
+    assert client.get("/api/statement-templates/").status_code == 401
 
 
 # --- the strict queryset (querysets.py) ----------------------------------------------------

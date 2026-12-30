@@ -10,6 +10,7 @@ from apps.invoices.services import make_rent_invoice
 from apps.ledger.models import Beneficiary, PaymentMethod, RentalUnit, Tag, Transaction
 from apps.notifications.models import DeliverySettings, SummarySchedule
 from apps.realms.services import create_realm
+from apps.statements.models import StatementLine, StatementTemplate
 from apps.utilities.models import MunicipalCharge, UtilityReading
 from conftest import client_for
 
@@ -93,8 +94,18 @@ def theirs(db):
     )
     # A share of their bill waiting for a rent invoice, as if they combined charges.
     CombinedShare.objects.create(realm=realm, bill=Bill.objects.get(realm=realm), rental_unit=unit)
+    statement_line = StatementLine.objects.create(
+        realm=realm,
+        payment_method=bank,
+        transaction=tx,
+        key="2026-10-05|700.00|5700.00|1",
+        text="their rent",
+        is_deposit=True,
+    )
     return {
         "user": other,
+        "statement-templates": StatementTemplate.objects.get(realm=realm),
+        "statement-lines": statement_line,
         "realm": realm,
         "units": unit,
         "payment-methods": bank,

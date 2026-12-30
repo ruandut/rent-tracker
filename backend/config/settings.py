@@ -51,11 +51,12 @@ INSTALLED_APPS = [
     "apps.core",
     "apps.accounts",
     "apps.realms",
-    # Domain apps. Imports run one way: utilities, invoices -> bills -> ledger.
+    # Domain apps. Imports run one way: utilities, invoices -> bills -> ledger <- statements.
     "apps.ledger",
     "apps.bills",
     "apps.utilities",
     "apps.invoices",
+    "apps.statements",
     "apps.notifications",
 ]
 
